@@ -1,0 +1,11 @@
+.build/
+DerivedData/
+build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+docs/agents/
+Tools/quality/media/
+Tools/quality/out/
+Tools/quality/samples/
