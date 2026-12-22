@@ -38,8 +38,12 @@ The build is signed ad hoc and not notarised.
 ## Test
 
 ```sh
-for package in Packages/*; do
-    (cd "$package" && swift test --build-system swiftbuild -c release -Xswiftc -enable-testing)
+for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG; do
+    (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
+done
+for package in TemperlineEngine TemperlineMedia; do
+    (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' \
+        -configuration Release ENABLE_TESTABILITY=YES)
 done
 ```
 

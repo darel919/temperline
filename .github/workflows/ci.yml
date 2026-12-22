@@ -28,10 +28,16 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
 
-      - name: Test packages
+      - name: Test packages without shaders
         run: |
-          for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG TemperlineMedia TemperlineEngine; do
-            (cd "Packages/$package" && swift test --build-system swiftbuild -c release -Xswiftc -enable-testing)
+          for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG; do
+            (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
+          done
+
+      - name: Test packages with Metal shaders
+        run: |
+          for package in TemperlineEngine TemperlineMedia; do
+            (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES)
           done
 
       - name: Build app without signing
