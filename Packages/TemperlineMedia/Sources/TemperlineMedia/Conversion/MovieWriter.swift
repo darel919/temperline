@@ -3,6 +3,7 @@
 import AVFoundation
 import TemperlineEngine
 import TemperlineMPEG
+import VideoToolbox
 
 struct MovieWriter {
     private let writer: AVAssetWriter
