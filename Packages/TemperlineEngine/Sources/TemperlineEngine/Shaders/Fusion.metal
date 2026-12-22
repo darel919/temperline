@@ -13,7 +13,56 @@ struct FusionParameters {
     float spatialWeight;
     int referenceParity[6];
     float distanceWeight[6];
+    int referenceDistance[6];
 };
+
+constant float stillLow = 1.5 / 255.0;
+constant float stillHigh = 4.0 / 255.0;
+
+static inline float2 stillness(
+    texture2d<float, access::sample> guess,
+    array<texture2d<float, access::sample>, 6> references,
+    constant FusionParameters &parameters,
+    float2 pixel)
+{
+    float motion = 0;
+    float woven = 0;
+    int nearest = 0;
+    int opposite = 0;
+    int same = 0;
+    float low = 1;
+    float high = 0;
+    for (int index = 0; index < parameters.referenceCount; index++) {
+        texture2d<float, access::sample> reference = references[index];
+        int distance = abs(parameters.referenceDistance[index]);
+        if ((distance & 1) == 1) {
+            float value = reference.sample(bilinear, pixel).r;
+            low = min(low, value);
+            high = max(high, value);
+            opposite++;
+            if (distance == 1) {
+                woven += value;
+                nearest++;
+            }
+            continue;
+        }
+        same++;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy += 2) {
+                float2 position = pixel + float2(dx, dy);
+                if (position.y < 0 || position.y > float(guess.get_height())) {
+                    continue;
+                }
+                motion = max(motion, fabs(guess.sample(bilinear, position).r - reference.sample(bilinear, position).r));
+            }
+        }
+    }
+    if (opposite < 2 || same < 1 || nearest < 1) {
+        return float2(0);
+    }
+    motion = max(motion, high - low);
+    return float2(woven / float(nearest), 1.0 - smoothstep(stillLow, stillHigh, motion));
+}
 
 static inline float realness(float position, int parity) {
     float distance = position - float(parity);
@@ -73,7 +122,8 @@ kernel void fuseFields(
             weight += value;
         }
     }
-    output.write(float4(sum / weight), id);
+    float2 still = stillness(guess, references, parameters, pixel);
+    output.write(float4(mix(sum / weight, still.x, still.y), still.y, 0, 0), id);
 }
 
 struct FinishParameters {
@@ -88,7 +138,8 @@ kernel void combCheck(
     constant FinishParameters &parameters [[buffer(0)]],
     uint2 id [[thread_position_in_grid]])
 {
-    float value = fused.read(id).r;
+    float2 sampled = fused.read(id).rg;
+    float value = sampled.r;
     int y = id.y;
     int height = output.get_height();
     if ((y & 1) != parameters.parity && y > 0 && y < height - 1) {
@@ -97,7 +148,7 @@ kernel void combCheck(
         float excess = max(value - max(above, below), min(above, below) - value);
         float mix_ = smoothstep(parameters.combThreshold, parameters.combThreshold * 2.0, excess);
         float spatial = guess.read(id).r;
-        value = mix(value, spatial, mix_ * smoothstep(0.02, 0.08, fabs(value - spatial)));
+        value = mix(value, spatial, mix_ * smoothstep(0.02, 0.08, fabs(value - spatial)) * (1.0 - sampled.g));
     }
     output.write(float4(value), id);
 }

@@ -57,6 +57,9 @@ private struct FakeInventoryScanner: CardInventoryScanning {
 
 private struct FakeVerifier: CopyVerifying {
     let valid: Set<String>
+    let rewritten: Set<String>
+
+    func original(_ url: URL, matches copy: VerifiedCardCopy) -> Bool { !rewritten.contains(copy.relativePath) }
 
     func verify(_ copy: VerifiedCardCopy) -> Bool { valid.contains(copy.relativePath) }
 }
@@ -71,6 +74,7 @@ struct Fixture {
     var importedInventory: CardInventory
     var copies: [VerifiedCardCopy]
     var validCopyPaths: Set<String>
+    var rewrittenOriginals: Set<String> = []
     var cardFacts: VolumeFacts
     var outputFacts: VolumeFacts
     var backupFacts: VolumeFacts
@@ -168,7 +172,7 @@ struct Fixture {
             diskLocator: FakeLocator(targets: locatorTargets),
             volumeInspector: inspector,
             inventoryScanner: FakeInventoryScanner(inventory: inventory),
-            copyVerifier: FakeVerifier(valid: validCopyPaths)
+            copyVerifier: FakeVerifier(valid: validCopyPaths, rewritten: rewrittenOriginals)
         )
         return (formatter, eraser)
     }

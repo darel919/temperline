@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install FFmpeg (developer test tool)
+        run: brew install ffmpeg
+
+      - name: Install Metal toolchain
+        run: |
+          if ! xcrun metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+
+      - name: Test packages
+        run: |
+          for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG TemperlineMedia TemperlineEngine; do
+            (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
+          done
+
+      - name: Build app without signing
+        run: xcodebuild -project Temperline.xcodeproj -scheme Temperline -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build

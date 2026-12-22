@@ -25,6 +25,7 @@ public struct VerifiedCardCopy: Sendable, Hashable, Codable {
 
 public protocol CopyVerifying: Sendable {
     func verify(_ copy: VerifiedCardCopy) -> Bool
+    func original(_ url: URL, matches copy: VerifiedCardCopy) -> Bool
 }
 
 public struct SHA256CopyVerifier: CopyVerifying {
@@ -34,6 +35,10 @@ public struct SHA256CopyVerifier: CopyVerifying {
         guard FileManager.default.fileExists(atPath: copy.copyURL.path) else { return false }
         guard let hash = try? FileHash.sha256(of: copy.copyURL) else { return false }
         return hash == copy.sha256
+    }
+
+    public func original(_ url: URL, matches copy: VerifiedCardCopy) -> Bool {
+        (try? FileHash.sha256(of: url)) == copy.sha256
     }
 }
 

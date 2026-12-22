@@ -1,0 +1,13 @@
+- Source of truth: PRD.md. Decisions and deviations: DECISIONS.md.
+- One milestone at a time. Stop at each exit gate for approval.
+- Swift 6 language mode, warnings as errors, no third-party runtime dependencies.
+- Confirm Apple APIs against current documentation before first use.
+- Licence is AGPL-3.0-only. SPDX header in every source file.
+- No third-party code or weights without approval and an entry in THIRD_PARTY.md. NonCommercial and GPL-2.0-only are never allowed.
+- Every change passes the three tests: performant, lean, beautiful.
+- Media logic never goes in App/. Views never touch AVFoundation or Metal directly.
+- No per-frame colour decisions: one correction per shot, apart from the smooth drift in PRD 7.8.
+- Never change audio channel count. Copy audio unless PRD 6.6 allows otherwise.
+- No force unwraps or try! outside tests. Input files are untrusted.
+- Every bug fix comes with a test that failed before the fix.
+- Report what you ran, what passed, what failed and what you could not test.

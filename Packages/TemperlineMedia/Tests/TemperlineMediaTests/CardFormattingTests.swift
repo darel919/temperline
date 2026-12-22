@@ -126,6 +126,32 @@ struct CardFormattingTests {
         #expect(eraser.erased.isEmpty)
     }
 
+    @Test("Formatting is refused when the card file changed after it was copied")
+    func refusesRewrittenOriginal() async throws {
+        var fixture = try Fixture()
+        defer { fixture.temp.cleanup() }
+        fixture.rewrittenOriginals = fixture.validCopyPaths
+        let (formatter, eraser) = fixture.formatter()
+        await #expect(throws: CardFormatRefusal.changedOriginal("M2U00001.MPG")) {
+            try await formatter.format(fixture.request())
+        }
+        #expect(eraser.erased.isEmpty)
+    }
+
+    @Test("A card file that differs from its copy is detected on disk")
+    func detectsRewrittenFile() throws {
+        let fixture = try Fixture()
+        defer { fixture.temp.cleanup() }
+        let original = fixture.temp.url.appendingPathComponent("original.MPG")
+        try Data("tape".utf8).write(to: original)
+        let copy = VerifiedCardCopy(
+            cardUUID: "card", relativePath: "original.MPG", size: 4, copyURL: original,
+            sha256: try FileHash.sha256(of: original))
+        #expect(SHA256CopyVerifier().original(original, matches: copy))
+        try Data("new!".utf8).write(to: original)
+        #expect(!SHA256CopyVerifier().original(original, matches: copy))
+    }
+
     @Test("Formatting is refused when the copy sits on the card itself")
     func refusesCopyOnCard() async throws {
         var fixture = try Fixture()

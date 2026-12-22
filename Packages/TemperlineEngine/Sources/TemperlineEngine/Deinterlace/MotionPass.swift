@@ -18,12 +18,14 @@ struct FusionParameters {
     var spatialWeight: Float = 0.006
     var referenceParity: [Int32] = []
     var distanceWeight: [Float] = []
+    var referenceDistance: [Int32] = []
 
     var bytes: [UInt8] {
         var result = packed(parity) + packed(referenceCount) + packed(planeScale)
         result += packed(blockSigma) + packed(localSigma) + packed(spatialWeight)
         for index in 0..<6 { result += packed(index < referenceParity.count ? referenceParity[index] : 0) }
         for index in 0..<6 { result += packed(index < distanceWeight.count ? distanceWeight[index] : 0) }
+        for index in 0..<6 { result += packed(index < referenceDistance.count ? referenceDistance[index] : 0) }
         return result
     }
 }
@@ -47,7 +49,7 @@ struct MotionWorkspace {
                     .rgba16Float, width: ((width >> level) + 7) / 8, height: ((height >> level) + 7) / 8)
             }
         }
-        scratch = try context.texture(.r16Float, width: width, height: height)
+        scratch = try context.texture(.rg16Float, width: width, height: height)
     }
 
     var finest: [any MTLTexture] { levels.map { $0[0] } }
@@ -106,7 +108,8 @@ struct MotionPass {
         var parameters = FusionParameters(
             parity: Int32(input.target.parity), referenceCount: Int32(input.references.count),
             referenceParity: input.references.map { Int32($0.parity) },
-            distanceWeight: input.references.map { Self.distanceWeights[min(abs($0.distance), 3) - 1] })
+            distanceWeight: input.references.map { Self.distanceWeights[min(abs($0.distance), 3) - 1] },
+            referenceDistance: input.references.map { Int32($0.distance) })
         let outputs = output.all
         for (planeIndex, guess) in input.guess.all.enumerated() {
             parameters.planeScale = planeIndex == 0 ? 1 : 2

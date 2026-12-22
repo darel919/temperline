@@ -92,7 +92,7 @@ public struct CardFormatter: Sendable {
         guard let copy = matchingCopy(for: file, in: request.verifiedCopies) else {
             throw CardFormatRefusal.missingOriginal(file.name)
         }
-        guard copyVerifier.verify(copy) else {
+        guard copyVerifier.verify(copy), copyVerifier.original(file.url, matches: copy) else {
             throw CardFormatRefusal.changedOriginal(file.name)
         }
         guard copyIsOnAnotherDrive(copy, card: request.card) else {
@@ -102,7 +102,8 @@ public struct CardFormatter: Sendable {
 
     private func hasAuxiliaryCopy(_ file: CardInventory.File, request: CardFormatRequest) -> Bool {
         guard let copy = matchingCopy(for: file, in: request.verifiedCopies) else { return false }
-        return copyVerifier.verify(copy) && copyIsOnAnotherDrive(copy, card: request.card)
+        return copyVerifier.verify(copy) && copyVerifier.original(file.url, matches: copy)
+            && copyIsOnAnotherDrive(copy, card: request.card)
     }
 
     private func matchingCopy(

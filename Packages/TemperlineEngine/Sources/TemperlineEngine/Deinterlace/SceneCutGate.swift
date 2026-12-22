@@ -5,15 +5,19 @@ import TemperlineMPEG
 struct SceneCutGate {
     private static let cell = 16
     private static let threshold = 26.0
-    private var previous: [Double] = []
+    private var recent: [[Double]] = []
 
     mutating func isCut(_ luma: Plane, parity: Int) -> Bool {
         let current = thumbnail(luma, parity: parity)
-        defer { previous = current }
-        guard previous.count == current.count, !current.isEmpty else { return false }
-        var sum = 0.0
-        for (a, b) in zip(previous, current) { sum += abs(a - b) }
-        return sum / Double(current.count) > Self.threshold
+        defer { recent = recent.suffix(1) + [current] }
+        guard recent.count == 2 else { return false }
+        return recent.allSatisfy { differs($0, current) }
+    }
+
+    private func differs(_ first: [Double], _ second: [Double]) -> Bool {
+        guard first.count == second.count, !first.isEmpty else { return false }
+        let sum = zip(first, second).reduce(0.0) { $0 + abs($1.0 - $1.1) }
+        return sum / Double(first.count) > Self.threshold
     }
 
     private func thumbnail(_ luma: Plane, parity: Int) -> [Double] {

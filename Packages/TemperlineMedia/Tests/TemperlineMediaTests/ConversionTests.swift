@@ -95,6 +95,25 @@ struct ConversionTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: output.path).isEmpty)
     }
 
+    @Test func batchConvertsEveryClipAndReportsDrained() async throws {
+        let directory = try scratch()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sources = [try clip(in: directory, name: "one", seconds: 1), try clip(in: directory, name: "two", seconds: 1)]
+        let output = directory.appending(path: "out")
+        let (events, continuation) = AsyncStream.makeStream(of: BatchEvent.self)
+        let batch = BatchConverter(context: try MetalContext()) { continuation.yield($0) }
+        await batch.enqueue(sources.map {
+            BatchItem(id: UUID(), request: ConversionRequest(sources: [$0], outputDirectory: output))
+        })
+        var finished: [String] = []
+        for await event in events {
+            if case .finished(_, let result) = event { finished.append(result.output.lastPathComponent) }
+            if case .failed(_, let error) = event { Issue.record(error) }
+            if case .drained = event { break }
+        }
+        #expect(finished.sorted() == ["one.mp4", "two.mp4"])
+    }
+
     @Test func truncatedOutputFailsTheCheck() async throws {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
