@@ -83,7 +83,7 @@ public enum Governor {
             return speed
         }
         if !signals.diskHasRoom {
-            return GovernorDecision(target: current, reason: .diskFull)
+            return GovernorDecision(target: 0, reason: .diskFull)
         }
         if signals.thermal == .fair {
             return GovernorDecision(target: current, reason: .thermalHold)

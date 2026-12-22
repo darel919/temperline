@@ -21,6 +21,7 @@ Reference Mac: MacBook Air M4, 16 GB, macOS 27.3, Xcode 27.3.
 
 | PRD says | Built instead | Reason |
 |---|---|---|
+| Offer to format the card (5.10) | The button is hidden; the app says to format in the camera | The PRD ships it only after the camera test passes. Set `allowsFormatting` to turn it on. |
 | Preview draws into a `CAMetalLayer` | `AVSampleBufferRenderSynchronizer` with sample buffer renderers | The system keeps picture and sound in sync. |
 | Stop for approval after M2 and M4 | Work continued | The build request asked for the whole PRD without stopping. The owner still needs to judge picture and colour. |
 | Engine speed of at least 6x real time | About 234 to 284 frames per second at 704x576 to 1280x720, roughly 5x | The target is not met. |
@@ -46,6 +47,12 @@ Four 66-frame Xiph clips (city, crew, ice, soccer), each interlaced top field fi
 Average gain is 1.31 dB (gate: 1.0 dB) and flicker is 13.6% lower (gate: 10%). Reproduce with `Tools/quality`.
 
 The still test chart passes the 45 dB gate. Pixels that are identical across neighbouring fields are woven directly.
+
+## Checked by running the app
+
+With a generated 20-second PAL clip: import, preview playback, first-run folder prompt, conversion to HEVC (Main10, 960x720, 50 fps, 1000 frames, AC-3 copied), queue restore after relaunch, dark and light appearance, Indonesian at 860x560.
+
+Not exercised in the running app: drag and drop, folder import, split recordings, card copy and direct conversion, eject, the monitor popover, notifications, quitting during a conversion.
 
 ## Not tested
 

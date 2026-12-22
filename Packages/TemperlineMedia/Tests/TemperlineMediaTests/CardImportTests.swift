@@ -127,6 +127,29 @@ struct CardImportTests {
         }
     }
 
+    @Test("An existing original with a different hash is kept and the new copy gets its own name")
+    func keepsExistingOriginal() throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let volume = try makeCardVolume(in: temp.url)
+        let card = try detectCard(at: volume)
+        let inventory = try CardInventoryScanner().scan(card: card)
+        let destination = temp.url.appendingPathComponent("out", isDirectory: true)
+        let first = try CardImporter().copy(inventory.recordings, from: card, to: destination)
+        let existing = try #require(first.copied.first?.destination)
+        let archive = Data("archive".utf8)
+        try archive.write(to: existing)
+        let second = try CardImporter().copy(inventory.recordings, from: card, to: destination)
+        let copy = try #require(second.copied.first)
+        #expect(copy.destination != existing)
+        #expect(copy.destination.lastPathComponent == "M2U00001 2.MPG")
+        #expect(try Data(contentsOf: existing) == archive)
+        #expect(try FileHash.sha256(of: copy.destination) == copy.sha256)
+        let third = try CardImporter().copy(inventory.recordings, from: card, to: destination)
+        #expect(third.copied.first?.destination == copy.destination)
+        #expect(third.copied.first?.wasResumed == true)
+    }
+
     @Test("A second import of the same card is recognised and resumed")
     func secondImportIsResumed() throws {
         let temp = try TempDirectory()

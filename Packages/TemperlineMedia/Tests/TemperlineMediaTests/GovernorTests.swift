@@ -131,12 +131,14 @@ struct GovernorTests {
         #expect(Governor.clipsToPause(running: running, target: 0) == ["newest", "newer", "older", "oldest"])
     }
 
-    @Test("No clip starts without disk room")
+    @Test("No clip keeps running without disk room")
     func diskRoom() {
         var history = GovernorHistory(now: 0, target: 1, lastChange: 0)
         let decision = step(&history, GovernorSignals(diskHasRoom: false), at: 100)
-        #expect(decision.target == 1)
+        #expect(decision.target == 0)
         #expect(decision.reason == GovernorReason.diskFull)
+        let resumed = step(&history, GovernorSignals(diskHasRoom: true), at: 101)
+        #expect(resumed.target == 1)
     }
 
     @discardableResult

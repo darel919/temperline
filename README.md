@@ -1,0 +1,68 @@
+# Temperline
+
+Interlaced in. Smooth out.
+
+Temperline is a macOS app that turns interlaced standard definition MPEG-2 video, such as Handycam footage, into smooth 50p or 59.94p `.mp4` files. It deinterlaces on the GPU, sharpens lightly, corrects colour per shot and copies the original sound.
+
+## Status
+
+This is an early build. It has been run with generated clips and public test clips, never with footage from a real camera.
+
+- Conversion to HEVC and H.264 works, with byte-identical audio.
+- Card formatting is switched off until it has been tested with a real camera. Format cards in the camera.
+- Speed is about 5 times real time on an M4 MacBook Air. The target is 6.
+- Picture and colour have not been judged by eye on real footage.
+
+[DECISIONS.md](DECISIONS.md) lists everything that is untested or differs from [PRD.md](PRD.md).
+
+![Main window with the before and after preview](docs/screenshots/main-window/dark.png)
+
+Generated test pattern, not camera footage.
+
+## Requirements
+
+- An Apple silicon Mac with macOS 26 or later
+- Xcode 26 or later
+- The Metal toolchain: `xcodebuild -downloadComponent MetalToolchain`
+- FFmpeg, only to run the tests
+
+## Build
+
+```sh
+xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Release -derivedDataPath build build
+open build/Build/Products/Release/Temperline.app
+```
+
+The build is signed ad hoc and not notarised.
+
+## Test
+
+```sh
+for package in Packages/*; do
+    (cd "$package" && swift test -c release -Xswiftc -enable-testing)
+done
+```
+
+To measure quality against FFmpeg's `bwdif`, fetch the test media first:
+
+```sh
+sh Tools/quality/fetch-media.sh
+cd Tools/quality
+swift run -c release temperline-quality score media/*.y4m
+```
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `App/` | SwiftUI app |
+| `Packages/TemperlineMPEG` | Program stream demuxer, MPEG-2 decoder, audio |
+| `Packages/TemperlineAnalysis` | Field order, output size, colour decisions |
+| `Packages/TemperlineEngine` | Metal deinterlacer and scaler |
+| `Packages/TemperlineMedia` | Conversion, queue, preview, card import |
+| `Packages/TemperlineMonitor` | System load readings |
+| `Tools/quality` | Quality and speed measurement |
+
+## Licence
+
+[AGPL-3.0-only](LICENSE).

@@ -6,6 +6,7 @@ public enum PauseReason: String, Codable, Sendable, Equatable {
     case previewPriority
     case cardRemoved
     case outputUnavailable
+    case diskFull
     case lowPower
     case memoryPressure
     case thermal
@@ -14,10 +15,12 @@ public enum PauseReason: String, Codable, Sendable, Equatable {
 public struct FinishedOutput: Codable, Sendable, Equatable, Hashable {
     public let url: URL
     public let finishedAt: Date
+    public var repairedDamage: Bool?
 
-    public init(url: URL, finishedAt: Date) {
+    public init(url: URL, finishedAt: Date, repairedDamage: Bool? = nil) {
         self.url = url
         self.finishedAt = finishedAt
+        self.repairedDamage = repairedDamage
     }
 }
 

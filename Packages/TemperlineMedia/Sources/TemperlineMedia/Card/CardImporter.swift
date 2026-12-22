@@ -60,26 +60,12 @@ public struct CardImporter: Sendable {
         from card: Card,
         to destination: URL
     ) throws -> CopiedFile {
-        let finalURL = destinationURL(for: file, in: destination)
+        let preferredURL = destinationURL(for: file, in: destination)
         try FileManager.default.createDirectory(
-            at: finalURL.deletingLastPathComponent(),
+            at: preferredURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        if FileManager.default.fileExists(atPath: finalURL.path) {
-            let sourceHash = try FileHash.sha256(of: file.url)
-            let existingHash = try FileHash.sha256(of: finalURL)
-            if sourceHash == existingHash {
-                return CopiedFile(
-                    source: file.url,
-                    destination: finalURL,
-                    sha256: sourceHash,
-                    size: file.size,
-                    wasResumed: true
-                )
-            }
-            try FileManager.default.removeItem(at: finalURL)
-        }
-        let tempURL = TemporaryFile.url(for: finalURL)
+        let tempURL = TemporaryFile.url(for: preferredURL)
         defer { try? FileManager.default.removeItem(at: tempURL) }
         let sourceHash = try FileHash.sha256(reading: file.url, writingTo: tempURL)
         try hooks.afterCopyBeforeVerify?(tempURL)
@@ -88,6 +74,20 @@ public struct CardImporter: Sendable {
             throw CardCopyError.checksumMismatch(name: file.name)
         }
         try preserveDates(from: file.url, to: tempURL)
+        if let existing = existingCopy(of: preferredURL, matching: sourceHash) {
+            return CopiedFile(
+                source: file.url,
+                destination: existing,
+                sha256: sourceHash,
+                size: file.size,
+                wasResumed: true
+            )
+        }
+        let finalURL = OutputNaming.uniqueURL(
+            for: preferredURL,
+            fileExtension: preferredURL.pathExtension,
+            in: preferredURL.deletingLastPathComponent()
+        )
         try FileManager.default.moveItem(at: tempURL, to: finalURL)
         return CopiedFile(
             source: file.url,
@@ -120,13 +120,23 @@ public struct CardImporter: Sendable {
         }
     }
 
+    private func existingCopy(of preferredURL: URL, matching hash: String) -> URL? {
+        let base = preferredURL.deletingPathExtension().lastPathComponent
+        let directory = preferredURL.deletingLastPathComponent()
+        var candidate = preferredURL
+        var number = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            if (try? FileHash.sha256(of: candidate)) == hash { return candidate }
+            candidate = OutputNaming.url(
+                base: base, number: number, extension: preferredURL.pathExtension, in: directory)
+            number += 1
+        }
+        return nil
+    }
+
     private func checkCapacity(for files: [CardInventory.File], at destination: URL) throws {
         guard let capacity = hooks.availableCapacity(destination) else { return }
-        let needed = files.reduce(Int64(0)) { partial, file in
-            let finalURL = destinationURL(for: file, in: destination)
-            if FileManager.default.fileExists(atPath: finalURL.path) { return partial }
-            return partial + file.size
-        }
+        let needed = files.reduce(Int64(0)) { $0 + $1.size }
         guard needed <= capacity else {
             let volume = VolumeIdentity(volumeURL: destination)?.name ?? destination.lastPathComponent
             throw CardImportError.notEnoughSpace(

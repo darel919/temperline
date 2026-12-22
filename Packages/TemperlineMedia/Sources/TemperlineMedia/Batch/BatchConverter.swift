@@ -27,16 +27,20 @@ public enum BatchEvent: Sendable {
 }
 
 public actor BatchConverter {
+    static let diskReserve: Int64 = 256 * 1024 * 1024
+
     private struct Running {
         var task: Task<Void, Never>
         var gate: PauseGate
         var order: Int
+        var directory: URL
         var frames = 0
         var lastFrames = 0
     }
 
     private let context: MetalContext
     private let events: @Sendable (BatchEvent) -> Void
+    private let diskCapacity: @Sendable (URL) -> Int64?
     private var waiting: [BatchItem] = []
     private var running: [UUID: Running] = [:]
     private var history = GovernorHistory()
@@ -45,10 +49,16 @@ public actor BatchConverter {
     private var preview = PreviewActivity.paused
     private var memory = MemoryPressure.normal
     private var framesPerSecond = 0.0
+    private var diskHasRoom = true
     private var memorySource: (any DispatchSourceMemoryPressure)?
 
-    public init(context: MetalContext, events: @escaping @Sendable (BatchEvent) -> Void) {
+    public init(
+        context: MetalContext,
+        diskCapacity: @escaping @Sendable (URL) -> Int64? = { DiskSpace.available(at: $0) },
+        events: @escaping @Sendable (BatchEvent) -> Void
+    ) {
         self.context = context
+        self.diskCapacity = diskCapacity
         self.events = events
     }
 
@@ -80,7 +90,7 @@ public actor BatchConverter {
     }
 
     private func fill() {
-        while !waiting.isEmpty && activeCount < history.target {
+        while !waiting.isEmpty && activeCount < history.target && diskHasRoom {
             start(waiting.removeFirst())
         }
     }
@@ -94,7 +104,8 @@ public actor BatchConverter {
         let job = ConversionJob(context: context, gate: gate)
         order += 1
         let task = Task { await perform(item, with: job) }
-        running[item.id] = Running(task: task, gate: gate, order: order)
+        running[item.id] = Running(
+            task: task, gate: gate, order: order, directory: item.request.outputDirectory)
         events(.started(item.id))
     }
 
@@ -161,13 +172,17 @@ public actor BatchConverter {
 
     private func tick() {
         framesPerSecond = running.values.reduce(0) { $0 + Double($1.frames - $1.lastFrames) }
-        for id in running.keys {
-            running[id]?.lastFrames = running[id]?.frames ?? 0
+        running = running.mapValues { job in
+            var job = job
+            job.lastFrames = job.frames
+            return job
         }
+        let directories = Set(waiting.map(\.request.outputDirectory) + running.values.map(\.directory))
+        diskHasRoom = Self.diskHasRoom(in: directories, capacity: diskCapacity, reserve: Self.diskReserve)
         let signals = GovernorSignals(
             thermal: ThermalLevel(ProcessInfo.processInfo.thermalState), memory: memory,
             lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled, preview: preview,
-            totalFramesPerSecond: framesPerSecond, diskHasRoom: true)
+            totalFramesPerSecond: framesPerSecond, diskHasRoom: diskHasRoom)
         let now = ProcessInfo.processInfo.systemUptime
         history.now = now
         let decision = Governor.decide(signals: signals, history: history)
@@ -190,5 +205,17 @@ public actor BatchConverter {
             spare -= 1
         }
         fill()
+    }
+
+    static func diskHasRoom(
+        in directories: Set<URL>,
+        capacity: (URL) -> Int64?,
+        reserve: Int64
+    ) -> Bool {
+        for directory in directories {
+            guard let available = capacity(directory) else { continue }
+            if available < reserve { return false }
+        }
+        return true
     }
 }

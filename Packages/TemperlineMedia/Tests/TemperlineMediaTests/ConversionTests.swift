@@ -98,7 +98,7 @@ struct ConversionTests {
     @Test func batchConvertsEveryClipAndReportsDrained() async throws {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let sources = [try clip(in: directory, name: "one", seconds: 1), try clip(in: directory, name: "two", seconds: 1)]
+        let sources = [try clip(in: directory, name: "one", seconds: 20), try clip(in: directory, name: "two", seconds: 1)]
         let output = directory.appending(path: "out")
         let (events, continuation) = AsyncStream.makeStream(of: BatchEvent.self)
         let batch = BatchConverter(context: try MetalContext()) { continuation.yield($0) }

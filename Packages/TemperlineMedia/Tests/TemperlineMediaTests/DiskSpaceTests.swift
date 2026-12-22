@@ -21,4 +21,18 @@ struct DiskSpaceTests {
         #expect(!DiskSpace.format(1_000_000_000).isEmpty)
         #expect(!DiskSpace.format(-1).isEmpty)
     }
+
+    @Test("A nearly full disk is reported as no room")
+    func reportsFullDisk() {
+        let directory = URL(fileURLWithPath: "/tmp/out")
+        #expect(
+            !BatchConverter.diskHasRoom(
+                in: [directory], capacity: { _ in 1 }, reserve: BatchConverter.diskReserve))
+        #expect(
+            BatchConverter.diskHasRoom(
+                in: [directory], capacity: { _ in Int64.max }, reserve: BatchConverter.diskReserve))
+        #expect(
+            BatchConverter.diskHasRoom(
+                in: [directory], capacity: { _ in nil }, reserve: BatchConverter.diskReserve))
+    }
 }
