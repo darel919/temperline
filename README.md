@@ -29,7 +29,7 @@ Generated test pattern, not camera footage.
 ## Build
 
 ```sh
-xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Release -derivedDataPath build build
+xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Release -derivedDataPath build SUPPRESS_WARNINGS=NO build
 open build/Build/Products/Release/Temperline.app
 ```
 
@@ -43,7 +43,7 @@ for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG; do
 done
 for package in TemperlineEngine TemperlineMedia; do
     (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' \
-        -configuration Release ENABLE_TESTABILITY=YES)
+        -configuration Release ENABLE_TESTABILITY=YES SUPPRESS_WARNINGS=NO)
 done
 ```
 

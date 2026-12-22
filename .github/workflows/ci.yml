@@ -37,8 +37,8 @@ jobs:
       - name: Test packages with Metal shaders
         run: |
           for package in TemperlineEngine TemperlineMedia; do
-            (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES)
+            (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SUPPRESS_WARNINGS=NO)
           done
 
       - name: Build app without signing
-        run: xcodebuild -project Temperline.xcodeproj -scheme Temperline -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project Temperline.xcodeproj -scheme Temperline -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO SUPPRESS_WARNINGS=NO build
