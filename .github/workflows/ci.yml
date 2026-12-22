@@ -25,7 +25,7 @@ jobs:
       - name: Test packages
         run: |
           for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG TemperlineMedia TemperlineEngine; do
-            (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
+            (cd "Packages/$package" && swift test --build-system swiftbuild -c release -Xswiftc -enable-testing)
           done
 
       - name: Build app without signing

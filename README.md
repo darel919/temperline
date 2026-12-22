@@ -39,7 +39,7 @@ The build is signed ad hoc and not notarised.
 
 ```sh
 for package in Packages/*; do
-    (cd "$package" && swift test -c release -Xswiftc -enable-testing)
+    (cd "$package" && swift test --build-system swiftbuild -c release -Xswiftc -enable-testing)
 done
 ```
 
