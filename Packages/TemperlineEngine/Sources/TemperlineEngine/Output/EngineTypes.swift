@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import CoreVideo
-import Metal
 import TemperlineAnalysis
 import TemperlineMPEG
 
@@ -61,17 +60,8 @@ public struct EngineConfiguration: Sendable, Equatable {
     }
 }
 
-public struct RenderedFrame: @unchecked Sendable {
-    public let pixelBuffer: CVPixelBuffer
-    public let presentationTime: Rational
-    let commands: any MTLCommandBuffer
-
-    public var isEightBit: Bool {
+public extension RenderedFrame {
+    var isEightBit: Bool {
         CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    }
-
-    public func wait() throws {
-        commands.waitUntilCompleted()
-        if commands.status == .error { throw EngineError.renderFailed }
     }
 }

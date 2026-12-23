@@ -43,6 +43,51 @@ jobs:
       - name: Build app without signing
         run: xcodebuild -project Temperline.xcodeproj -scheme Temperline -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO SUPPRESS_WARNINGS=NO build
 
+  engine:
+    runs-on: macos-26
+    env:
+      TERM: dumb
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Install FFmpeg (developer test tool)
+        run: brew install ffmpeg
+
+      - name: Install Metal toolchain
+        run: |
+          if ! xcrun metal --version >/dev/null 2>&1; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+
+      - name: Add Rust components
+        run: |
+          rustup component add clippy rustfmt
+          rustup target add wasm32-unknown-unknown
+
+      - name: Lint and test the engine
+        working-directory: engine
+        run: |
+          cargo fmt --all --check
+          cargo clippy --release --workspace --all-targets -- -D warnings
+          cargo test --release --workspace
+
+      - name: Build the web app
+        working-directory: web
+        run: |
+          wanted=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' ../engine/Cargo.lock)
+          cargo install wasm-bindgen-cli --version "$wanted" --root ../engine/target/tools
+          npm install --global bun
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+          bun run generate
+
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test

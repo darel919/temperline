@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+mod backend;
+mod config;
+mod cpu;
+mod engine;
+mod error;
+
+pub use backend::{
+    Channels, DetailObservation, FilterBackend, FusionParameters, FusionReference, PlaneKind,
+    ResidualParameters, ScaleParameters, SearchMode, SearchParameters, SteadyReference,
+    StoredPlanes, WarpParameters,
+};
+pub use config::{DetailLevel, EngineConfiguration};
+pub use cpu::{CpuBackend, CpuImage, CpuPending};
+pub use engine::VideoEngine;
+pub use error::EngineError;

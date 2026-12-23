@@ -63,7 +63,7 @@ final class OutputRenderer {
     private let chromaScaled: any MTLTexture
     private let table: any MTLTexture
     private var tableValues: [SIMD3<Float>] = []
-    private var pool: CVPixelBufferPool?
+    private let buffers: OutputBuffers
     private var cache: CVMetalTextureCache?
 
     var noise: Float = 0.008
@@ -77,7 +77,9 @@ final class OutputRenderer {
         lumaSharp = try context.texture(.r16Float, width: output.width, height: output.height)
         chromaScaled = try context.texture(.rg16Float, width: output.width / 2, height: output.height / 2)
         table = try Self.makeTable(context)
-        try makePool()
+        buffers = try OutputBuffers(configuration: configuration)
+        CVMetalTextureCacheCreate(nil, nil, context.device, nil, &cache)
+        if cache == nil { throw EngineError.allocationFailed }
         setTable(ColourTable.identity)
     }
 
@@ -94,19 +96,6 @@ final class OutputRenderer {
             throw EngineError.allocationFailed
         }
         return texture
-    }
-
-    private func makePool() throws {
-        let attributes: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: configuration.pixelFormat,
-            kCVPixelBufferWidthKey as String: configuration.output.width,
-            kCVPixelBufferHeightKey as String: configuration.output.height,
-            kCVPixelBufferMetalCompatibilityKey as String: true,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
-        ]
-        CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
-        CVMetalTextureCacheCreate(nil, nil, context.device, nil, &cache)
-        if pool == nil || cache == nil { throw EngineError.allocationFailed }
     }
 
     func setTable(_ colourTable: ColourTable) {
@@ -207,27 +196,10 @@ final class OutputRenderer {
     }
 
     private func makeTarget() throws -> PixelBufferTextures {
-        var buffer: CVPixelBuffer?
-        guard let pool, CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess, let buffer else {
-            throw EngineError.allocationFailed
-        }
-        attachColourTags(buffer)
+        let buffer = try buffers.make()
         let luma = try wrap(buffer, plane: 0, format: configuration.tenBit ? .r16Unorm : .r8Unorm)
         let chroma = try wrap(buffer, plane: 1, format: configuration.tenBit ? .rg16Unorm : .rg8Unorm)
         return PixelBufferTextures(buffer: buffer, luma: luma, chroma: chroma)
-    }
-
-    private func attachColourTags(_ buffer: CVPixelBuffer) {
-        let primaries = configuration.source.isPAL
-            ? kCVImageBufferColorPrimaries_EBU_3213 : kCVImageBufferColorPrimaries_SMPTE_C
-        let tags = [
-            (kCVImageBufferColorPrimariesKey, primaries),
-            (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2),
-            (kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_601_4),
-        ]
-        for (key, value) in tags {
-            CVBufferSetAttachment(buffer, key, value, .shouldPropagate)
-        }
     }
 
     private func wrap(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat) throws -> any MTLTexture {

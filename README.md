@@ -88,6 +88,16 @@ swift run -c release temperline-quality score media/*.y4m
 | `Packages/TemperlineMedia` | Conversion, queue, preview, card import |
 | `Packages/TemperlineMonitor` | System load readings |
 | `Tools/quality` | Quality and speed measurement |
+| `engine/` | Rust engine, used by the web app and by an opt-in Mac build |
+| `web/` | Temperline Web |
+
+## Temperline Web (experimental)
+
+`web/` is a browser version that runs a Rust port of the engine. Footage stays on the device. It has been run in Brave on an Apple M4 with generated clips only, not on a tablet, not in Safari and not deployed. To try it locally, install Rust, Bun and the `wasm-bindgen` CLI version named in `engine/Cargo.lock`, then:
+
+```sh
+cd web && bun install && bun run dev
+```
 
 ## Licence
 

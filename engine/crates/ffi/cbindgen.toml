@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+language = "C"
+header = "// SPDX-License-Identifier: AGPL-3.0-only"
+pragma_once = true
+documentation = false
+usize_is_size_t = true
+
+[parse]
+parse_deps = false
+
+[export]
+include = ["TlVideoInfo", "TlFrameInfo", "TlConfiguration", "TlCorrection"]

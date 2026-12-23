@@ -2,10 +2,6 @@
 
 import Foundation
 
-public protocol FrameSource {
-    mutating func next() throws -> VideoFrame?
-}
-
 public struct VideoReader: FrameSource {
     private var stream: VideoElementaryStream
     private var decoder = VideoDecoder()

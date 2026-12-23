@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[package]
+name = "temperline-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+temperline-model.workspace = true
+temperline-mpeg.workspace = true
+temperline-analysis.workspace = true
+temperline-colour.workspace = true
+temperline-core.workspace = true
+temperline-gpu.workspace = true
+temperline-metal.workspace = true

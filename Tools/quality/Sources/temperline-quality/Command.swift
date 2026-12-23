@@ -11,7 +11,7 @@ enum Command {
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard let mode = arguments.first else {
-            print("usage: temperline-quality score <60p.y4m>... | speed <60p.y4m> | convert <clip.mpg> <folder> [hevc|h264] | compare <folder> <clip.mpg>... | detail <truth.y4m> <interlaced.y4m> [folder]")
+            print("usage: temperline-quality score <60p.y4m>... | speed <60p.y4m> | convert <clip.mpg> <folder> [hevc|h264] | compare <folder> <clip.mpg>... | detail <truth.y4m> <interlaced.y4m> [folder] | bench <decode|filter|encode|job> <clip.mpg> <folder> [remaster|plain]")
             return
         }
         if mode == "convert", arguments.count > 2 {
@@ -25,6 +25,11 @@ enum Command {
             return try DetailScore.run(
                 truth: URL(filePath: arguments[1]), interlaced: URL(filePath: arguments[2]),
                 dump: arguments.count > 3 ? URL(filePath: arguments[3]) : nil)
+        }
+        if mode == "bench", arguments.count > 3, let stage = Bench.Stage(rawValue: arguments[1]) {
+            return try await Bench.run(
+                stage, clip: URL(filePath: arguments[2]), folder: URL(filePath: arguments[3]),
+                remaster: arguments.count > 4 && arguments[4] == "remaster")
         }
         if mode == "speed", arguments.count > 1 { return try speed(URL(filePath: arguments[1])) }
         for path in arguments.dropFirst() {

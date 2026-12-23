@@ -1,0 +1,8 @@
+module CTemperline {
+    header "include/temperline.h"
+    link "temperline_ffi"
+    link framework "CoreGraphics"
+    link framework "Foundation"
+    link framework "Metal"
+    export *
+}

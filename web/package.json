@@ -1,0 +1,21 @@
+{
+  "name": "temperline-web",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "engine": "sh scripts/build-engine.sh",
+    "dev": "sh scripts/build-engine.sh && nuxt dev",
+    "generate": "sh scripts/build-engine.sh && nuxt generate && node scripts/verify-csp.mjs",
+    "typecheck": "sh scripts/build-engine.sh && nuxt typecheck"
+  },
+  "dependencies": {
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vue-tsc": "^3.4.4"
+  }
+}

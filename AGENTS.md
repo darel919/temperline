@@ -7,9 +7,9 @@ This file and the code are the only project documentation for agents. `README.md
 ## Hard rules
 
 - Swift 6 language mode, warnings as errors, Apple silicon, macOS 26 or later.
-- No third-party runtime dependencies. FFmpeg is a test tool only and is never bundled.
+- The released Mac app has no third-party runtime dependencies. The Rust engine and the web app use only the packages listed in `THIRD_PARTY.md`. FFmpeg is a test tool only and is never bundled.
 - No third-party code or weights without the owner's approval and an entry in `THIRD_PARTY.md`. NonCommercial, NoDerivatives, research-only and GPL-2.0-only material is never allowed.
-- Licence is AGPL-3.0-only. The first line of every source file is the SPDX header. No other comments.
+- Licence is AGPL-3.0-only. The first line of every source file is the SPDX header. No other comments, except the `// SAFETY:` note and `/// # Safety` section that Rust `unsafe` code must carry.
 - No force unwraps or `try!` outside tests. Input files are untrusted: corrupt input must never crash or read out of bounds.
 - Confirm Apple APIs against current documentation before first use.
 - Every bug fix comes with a test that failed before the fix.
@@ -45,6 +45,9 @@ This file and the code are the only project documentation for agents. `README.md
 | `Packages/TemperlineMonitor` | CPU, GPU and heat readings | Nothing |
 | `Packages/TemperlineUpdate` | Update manifest, install, `temperline-release` tool | Nothing |
 | `Tools/quality` | Quality and speed measurement, never shipped | Packages |
+| `engine/` | Rust engine: `model`, `mpeg`, `analysis`, `colour`, `mp4`, `gpu` (filter orchestration and CPU reference), `metal`, `wgpu`, `core` (analysis and conversion), `encode` (VideoToolbox), `ffi` (C ABI), `wasm`; WGSL and Metal kernels in `engine/shaders` | See `THIRD_PARTY.md` |
+| `Packages/TemperlineRust` | Swift wrapper over the C ABI, used only when `TEMPERLINE_RUST_ENGINE=1` | `engine/crates/ffi` |
+| `web/` | Temperline Web: static Nuxt interface, worker and WebCodecs encoder | `engine/crates/wasm` |
 
 - Analyses and thumbnails are cached per file and app build (`ClipCache`), so a relaunch analyses nothing.
 - Slices are decoded one after another: splitting them across threads cost 20 times the CPU and was slower.
@@ -84,6 +87,19 @@ xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Relea
 ```
 
 `swift test` cannot compile the Metal shaders, so Engine and Media need `xcodebuild`. `DVTPlugIn` and `CoreSimulator` messages in its output are noise. Remove `build/` and `.build/` afterwards.
+
+## Rust engine and web app
+
+The Swift engine is what ships and is the reference. The Rust engine must match it. A behaviour fix in one goes into both.
+
+```sh
+(cd engine && cargo fmt --all --check && cargo clippy --release --workspace --all-targets -- -D warnings && cargo test --release --workspace)
+(cd web && bun install && bun run typecheck && bun test && bun run generate)
+./scripts/build-rust.sh && TEMPERLINE_RUST_ENGINE=1 xcodebuild -project Temperline.xcodeproj -scheme Temperline \
+    -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath build ARCHS=arm64 SUPPRESS_WARNINGS=NO build
+```
+
+The web build needs the `wasm32-unknown-unknown` target and the `wasm-bindgen` CLI version pinned in `engine/Cargo.lock`. Measured results are in `docs/RESULTS.md`.
 
 ## Releases
 
