@@ -46,6 +46,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>TemperlineVersion</key>
+	<string>$(TEMPERLINE_VERSION)</string>
+	<key>TemperlineUpdateFeed</key>
+	<string>$(TEMPERLINE_UPDATE_FEED)</string>
+	<key>TemperlineUpdateKey</key>
+	<string>PeAkqESHR26NPNeUA2jorVeJYGiJDXV8n6IKpiQ7Fa0=</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.video</string>
 	<key>LSMinimumSystemVersion</key>

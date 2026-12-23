@@ -10,6 +10,10 @@ struct TemperlineCommands: Commands {
             Button("About Temperline") {
                 model.showAboutPanel()
             }
+            Button("Check for Updates…") {
+                Task { await model.updates.check(app: model, userInitiated: true) }
+            }
+            .disabled(!model.updates.isIdle)
         }
         CommandGroup(after: .newItem) {
             Button("Add Files…") {

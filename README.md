@@ -35,6 +35,14 @@ open build/Build/Products/Release/Temperline.app
 
 The build is signed ad hoc and not notarised.
 
+## Releases and updates
+
+Every push to `main` that passes CI publishes a disk image named `Temperline-<version>-<date>-<commit>.dmg` on the [releases page](https://github.com/darel919/temperline/releases).
+
+The app is not notarised, so macOS blocks the first launch of a downloaded copy. Allow it in System Settings > Privacy & Security. macOS may ask again for folder access after an update, because each ad hoc build has a new signature.
+
+Temperline checks for a newer release when it opens (you can turn this off in Settings) and from the menu with Check for Updates. It installs only a download whose manifest is signed with the project's update key and whose size and SHA-256 match. The private key is the `UPDATE_SIGNING_KEY` repository secret. If it is lost, generate a new one with `temperline-release keygen`, replace `TemperlineUpdateKey` in `App/Resources/Info.plist`, and install that release by hand.
+
 ## Test
 
 ```sh

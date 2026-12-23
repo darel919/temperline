@@ -35,6 +35,9 @@ struct ContentView: View {
         .sheet(item: $model.formatConfirmation) { confirmation in
             FormatCardSheet(confirmation: confirmation)
         }
+        .sheet(isPresented: .constant(model.updates.isInstalling)) {
+            UpdateProgressSheet()
+        }
         .dropDestination(for: URL.self) { urls, _ in
             model.importURLs(urls)
             return true
@@ -42,6 +45,9 @@ struct ContentView: View {
         .onAppear {
             appDelegate?.attach(model: model)
             model.startMonitor()
+        }
+        .task {
+            await model.updates.checkAtLaunch(app: model)
         }
         .onDisappear {
             model.stopMonitor()

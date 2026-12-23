@@ -58,13 +58,13 @@ extension AppModel {
                 string: String(
                     localized: "Licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only)."
                 ) + "\n", attributes: plain))
-        if let source = URL(string: "https://github.com/darel919/temperline") {
+        if let source = BuildInfo.sourceURL {
             var link = plain
             link[.link] = source
             credits.append(
                 NSAttributedString(string: source.absoluteString + "\n", attributes: link))
         }
-        if let releases = URL(string: "https://github.com/darel919/temperline/releases") {
+        if let releases = URL(string: "\(BuildInfo.repository)/releases") {
             var link = plain
             link[.link] = releases
             credits.append(NSAttributedString(string: releases.absoluteString, attributes: link))
@@ -72,6 +72,8 @@ extension AppModel {
         NSApp.orderFrontStandardAboutPanel(options: [
             .credits: credits,
             .applicationName: "Temperline",
+            .applicationVersion: BuildInfo.version,
+            .version: "",
         ])
     }
 }

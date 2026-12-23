@@ -21,9 +21,18 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Section("Updates") {
+                @Bindable var updates = model.updates
+                Toggle("Check for updates when Temperline opens", isOn: $updates.automaticChecks)
+                LabeledContent("Version") {
+                    Text(verbatim: BuildInfo.version)
+                        .textSelection(.enabled)
+                }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 8)
     }
 }

@@ -6,10 +6,7 @@ import TemperlineMPEG
 enum Diagnostics {
     static func text(entries: [QueueEntry], issues: [String]) -> String {
         var lines: [String] = []
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = info?["CFBundleVersion"] as? String ?? "1"
-        lines.append("Temperline \(version) (\(build))")
+        lines.append("Temperline \(BuildInfo.version) (\(BuildInfo.build))")
         lines.append("Mac: \(macModel())")
         lines.append("macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)")
         lines.append("")

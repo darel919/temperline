@@ -61,3 +61,12 @@ Not exercised in the running app: drag and drop, folder import, split recordings
 - Blind tests for Auto Colour and Detail, and Auto Colour on real footage.
 - Sustained speed over 30 minutes, and an 8 GB M1.
 - Notarisation. No paid developer account is configured.
+
+## Releases and updates (23 December 2026)
+
+The owner asked for automatic releases and an updater. This replaces the "no network" and "no updater in v1" lines in PRD sections 3 and 11. The only network use is reading the update manifest and downloading a release.
+
+- Own updater, about 200 lines, because third-party runtime dependencies (Sparkle) are not allowed.
+- The manifest is signed with Ed25519. The app accepts only a higher build number, which is the commit count on `main`.
+- Accepted risk: the manifest has no expiry. Someone able to replace release assets could offer an older signed build that is still newer than the installed one.
+- Not notarised and not Developer ID signed: no paid developer account is configured.

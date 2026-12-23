@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model, model.isConverting || model.cardCopyTask != nil else {
+        guard let model, model.hasRunningWork else {
             return .terminateNow
         }
         guard model.confirmQuitDuringWork() else { return .terminateCancel }

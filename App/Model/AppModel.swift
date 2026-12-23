@@ -82,6 +82,7 @@ final class AppModel {
     var formatOfferDeclined = false
 
     var alert: TemperlineAlert?
+    let updates = UpdateModel()
 
     let analysisGate = AnalysisGate(limit: 2)
     var locations: [UUID: EntryLocation] = [:]
@@ -189,7 +190,11 @@ final class AppModel {
     }
 
     var canConvert: Bool {
-        !isConverting && !convertibleEntries.isEmpty
+        !isConverting && !updates.isInstalling && !convertibleEntries.isEmpty
+    }
+
+    var hasRunningWork: Bool {
+        isConverting || cardCopyTask != nil
     }
 
     var activeEntries: [QueueEntry] {
