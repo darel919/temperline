@@ -24,7 +24,10 @@ struct ColourCleanupTests {
         (0..<12).map { index in
             var result = frame(cb: { cb($0, $1, index) }, cr: { cr($0, $1, index) })
             result.luma.samples = (0..<height).flatMap { y in
-                (0..<width).map { x in UInt8(100 + (x / 8 + y / 8) % 2 * 40) }
+                (0..<width).map { (x: Int) -> UInt8 in
+                    let square: Int = (x / 8 + y / 8) % 2
+                    return UInt8(100 + square * 40)
+                }
             }
             result.presentationTime = Rational(Int64(index), 25)
             return result
@@ -62,8 +65,11 @@ struct ColourCleanupTests {
 
     private static func spread(_ samples: [UInt8]) -> Double {
         let mean = Metrics.mean(samples)
-        return (samples.reduce(0.0) { $0 + (Double($1) - mean) * (Double($1) - mean) } / Double(samples.count))
-            .squareRoot()
+        let squares: Double = samples.reduce(0) { (sum: Double, sample: UInt8) -> Double in
+            let offset: Double = Double(sample) - mean
+            return sum + offset * offset
+        }
+        return (squares / Double(samples.count)).squareRoot()
     }
 
     @Test(arguments: [ScanType.progressive, .topFirst])
