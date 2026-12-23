@@ -6,46 +6,6 @@ import TemperlineAnalysis
 import TemperlineEngine
 import TemperlineMPEG
 
-public struct PreviewSource: Sendable {
-    public var url: URL
-    public var info: ClipInfo
-    public var colour: ColourPlan
-    public var manual: ManualAdjustment
-    public var size: SizeSetting
-    public var detail: DetailLevel
-
-    public init(
-        url: URL, info: ClipInfo, colour: ColourPlan, manual: ManualAdjustment, size: SizeSetting, detail: DetailLevel
-    ) {
-        self.url = url
-        self.info = info
-        self.colour = colour
-        self.manual = manual
-        self.size = size
-        self.detail = detail
-    }
-
-    var configuration: EngineConfiguration {
-        EngineConfiguration(
-            source: info.raster, output: OutputSizing.size(raster: info.raster, shape: info.shape, setting: size),
-            scan: info.scan, tenBit: false, detail: detail)
-    }
-}
-
-public struct PreviewSinks: @unchecked Sendable {
-    public let processed: AVSampleBufferVideoRenderer
-    public let original: AVSampleBufferVideoRenderer
-    public let audio: AVSampleBufferAudioRenderer
-
-    public init(
-        processed: AVSampleBufferVideoRenderer, original: AVSampleBufferVideoRenderer, audio: AVSampleBufferAudioRenderer
-    ) {
-        self.processed = processed
-        self.original = original
-        self.audio = audio
-    }
-}
-
 public actor PreviewPlayer {
     private let context: MetalContext
     private let sinks: PreviewSinks
@@ -54,6 +14,7 @@ public actor PreviewPlayer {
     private var tables: ColourTableSource?
     private var file: MediaFile?
     private var engine: VideoEngine?
+    private var stillEngine: VideoEngine?
     private var originalEngine: VideoEngine?
     private var pump: Task<Void, Never>?
     private var position = Rational.zero
@@ -61,13 +22,25 @@ public actor PreviewPlayer {
     private let onReduced: @Sendable (Bool) -> Void
     private let onHistograms: @Sendable (Histogram, Histogram) -> Void
     private var histogramTime = Date.distantPast
+    private let stabilisation = StabilisationSource()
+    private var motion: (key: MotionKey, analysis: MotionAnalysis)?
+    private var motionTask: (key: MotionKey, id: UUID, task: Task<Void, Never>)?
+    private let onFailure: @Sendable (any Error) -> Void
+    private let onStabilising: @Sendable (Bool) -> Void
+    private let onEnded: @Sendable () -> Void
 
     private static let lead = 0.35
 
     public init(
         context: MetalContext, sinks: PreviewSinks, onReduced: @escaping @Sendable (Bool) -> Void = { _ in },
-        onHistograms: @escaping @Sendable (Histogram, Histogram) -> Void = { _, _ in }
+        onHistograms: @escaping @Sendable (Histogram, Histogram) -> Void = { _, _ in },
+        onStabilising: @escaping @Sendable (Bool) -> Void = { _ in },
+        onFailure: @escaping @Sendable (any Error) -> Void = { _ in },
+        onEnded: @escaping @Sendable () -> Void = {}
     ) {
+        self.onEnded = onEnded
+        self.onFailure = onFailure
+        self.onStabilising = onStabilising
         self.onHistograms = onHistograms
         self.context = context
         self.sinks = sinks
@@ -83,8 +56,8 @@ public actor PreviewPlayer {
         return Rational(Int64(max(seconds, 0) * 90_000), 90_000)
     }
 
-    public func showExported(_ frame: RenderedFrame) async throws {
-        await halt()
+    public func showExported(_ frame: RenderedFrame) throws {
+        halt()
         try present(frame, on: sinks.processed, at: .zero)
     }
 
@@ -98,87 +71,159 @@ public actor PreviewPlayer {
             Histogram(eightBitBiPlanar: processed.pixelBuffer), Histogram(eightBitBiPlanar: original.pixelBuffer))
     }
 
-    public func load(_ next: PreviewSource) async throws {
-        await halt()
+    public func load(_ next: PreviewSource) throws {
+        halt()
         let file = try MediaFile(url: next.url)
         self.file = file
         source = next
         tables = ColourTableSource(plan: next.colour, manual: next.manual)
+        applyStabilisation(next)
         try makeEngines(next)
         position = .zero
         try showStill()
     }
 
-    public func update(_ next: PreviewSource) async throws {
-        guard let current = source, current.url == next.url else { return try await load(next) }
+    public func update(_ next: PreviewSource) throws {
+        guard let current = source, current.url == next.url else { return try load(next) }
         let rebuild = current.configuration != next.configuration
         source = next
         tables?.update(plan: next.colour, manual: next.manual)
+        applyStabilisation(next)
         if rebuild {
             let wasPlaying = playing
-            await halt()
+            park()
             try makeEngines(next)
             if wasPlaying { play() } else { try showStill() }
         } else if !playing {
-            guard let frame = try engine?.renderLastAgain() else { return try showStill() }
+            guard let frame = try pausedEngine?.renderLastAgain() else { return try showStill() }
             try present(frame, on: sinks.processed, at: .zero)
         }
     }
 
     public func play() {
         guard !playing, let file else { return }
+        if let source, position.seconds >= source.info.duration.seconds - 0.2 { position = .zero }
         playing = true
         let start = position
         flush()
         pump = Task { await run(file, from: start) }
     }
 
-    public func pause() async {
-        let time = currentTime
-        await halt()
-        position = time
+    public func pause() {
+        guard playing else { return }
+        park()
+        do { try showStill() } catch { onFailure(error) }
     }
 
-    public func seek(to time: Rational) async throws {
+    public func seek(to time: Rational) throws {
         let wasPlaying = playing
-        await halt()
+        halt()
         position = max(time, .zero)
         if wasPlaying { play() } else { try showStill() }
     }
 
-    public func step(by frames: Int) async throws {
+    public func step(by frames: Int) throws {
         guard let source else { return }
         let fields = source.info.scan == .progressive ? 1 : 2
         let period = Rational(source.info.frameRate.denominator, source.info.frameRate.numerator * Int64(fields))
-        await pause()
-        try await seek(to: position + period * Rational(Int64(frames)))
+        park()
+        try seek(to: position + period * Rational(Int64(frames)))
     }
 
-    public func stop() async {
-        await halt()
+    public func stop() {
+        halt()
+        cancelMotionAnalysis()
         file = nil
         source = nil
         engine = nil
+        stillEngine = nil
         originalEngine = nil
         sinks.processed.flush()
         sinks.original.flush()
     }
 
+    private func applyStabilisation(_ source: PreviewSource) {
+        guard let strength = source.stabilisation, strength > 0 else {
+            cancelMotionAnalysis()
+            return stabilisation.update(.off)
+        }
+        if let motion, motion.key == source.motionKey {
+            return stabilisation.update(motion.analysis.plan(strength: strength))
+        }
+        stabilisation.update(.off)
+        guard motionTask?.key != source.motionKey else { return }
+        cancelMotionAnalysis()
+        let key = source.motionKey
+        let info = source.info
+        onStabilising(true)
+        let id = UUID()
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            let result: Result<MotionAnalysis, any Error>
+            do {
+                result = .success(try await MotionAnalyzer.analyse([try MediaFile(url: key.url)], info: info))
+            } catch {
+                result = .failure(error)
+            }
+            await self?.finishMotionAnalysis(id, result)
+        }
+        motionTask = (key, id, task)
+    }
+
+    private func finishMotionAnalysis(_ id: UUID, _ result: Result<MotionAnalysis, any Error>) {
+        guard let finished = motionTask, finished.id == id else { return }
+        motionTask = nil
+        onStabilising(false)
+        guard let source, source.motionKey == finished.key, let strength = source.stabilisation else { return }
+        do {
+            let analysis = try result.get()
+            motion = (finished.key, analysis)
+            stabilisation.update(analysis.plan(strength: strength))
+            if !playing { try showStill() }
+        } catch {
+            onFailure(error)
+        }
+    }
+
+    private func cancelMotionAnalysis() {
+        guard let motionTask else { return }
+        motionTask.task.cancel()
+        self.motionTask = nil
+        onStabilising(false)
+    }
+
+    private var pausedEngine: VideoEngine? {
+        stillEngine ?? engine
+    }
+
+    private func park() {
+        let time = currentTime
+        halt()
+        position = time
+    }
+
     private func makeEngines(_ source: PreviewSource) throws {
-        let engine = try VideoEngine(context: context, configuration: source.configuration)
-        let tables = tables
-        engine.setColour { tables?.table(at: $0) ?? .identity }
-        self.engine = engine
+        engine = try makeEngine(source.configuration)
+        stillEngine = source.rendersFullQualityStill ? try makeEngine(source.stillConfiguration) : nil
         var original = source.configuration
         original.detail = .off
+        original.remaster = false
         originalEngine = try VideoEngine(context: context, configuration: original)
     }
 
-    private func halt() async {
+    private func makeEngine(_ configuration: EngineConfiguration) throws -> VideoEngine {
+        let engine = try VideoEngine(context: context, configuration: configuration)
+        let tables = tables
+        engine.setColour { tables?.table(at: $0) ?? .identity }
+        let stabilisation = stabilisation
+        engine.setStabilisation { stabilisation.correction(at: $0) }
+        return engine
+    }
+
+    private func halt() {
         playing = false
         pump?.cancel()
-        await pump?.value
         pump = nil
+        engine?.reset()
         synchroniser.rate = 0
     }
 
@@ -188,24 +233,31 @@ public actor PreviewPlayer {
         sinks.audio.flush()
     }
 
+    private func reached(_ frames: [RenderedFrame]) -> Bool {
+        frames.contains { $0.presentationTime >= position }
+    }
+
     private func showStill() throws {
-        guard let file, let engine, let originalEngine, let source else { return }
+        guard let file, let source, let still = pausedEngine, let originalEngine else { return }
+        still.reset()
         var reader = file.video(from: position)
+        var atPosition: VideoFrame?
         var last: VideoFrame?
         var rendered: [RenderedFrame] = []
         let period = Rational(source.info.frameRate.denominator, source.info.frameRate.numerator)
-        while let frame = try reader.next() {
+        while !reached(rendered), let frame = try reader.next() {
             last = frame
-            rendered += try engine.process(frame, framePeriod: period)
-            if frame.presentationTime >= position, !rendered.isEmpty { break }
+            if atPosition == nil, frame.presentationTime >= position { atPosition = frame }
+            rendered += try still.process(frame, framePeriod: period, upTo: position)
         }
-        rendered += try engine.finish()
+        if !reached(rendered) { rendered += try still.finish(upTo: position) }
         flush()
-        let chosen = rendered.first { $0.presentationTime >= position } ?? rendered.last
+        let chosen = rendered.last
         if let chosen { try present(chosen, on: sinks.processed, at: .zero) }
-        if let last { try present(try originalEngine.renderOriginal(last), on: sinks.original, at: .zero) }
+        let original = try (atPosition ?? last).map { try originalEngine.renderOriginal($0) }
+        if let original { try present(original, on: sinks.original, at: .zero) }
         synchroniser.setRate(0, time: .zero)
-        if let chosen, let last { try report(processed: chosen, original: try originalEngine.renderOriginal(last)) }
+        if let chosen, let original { try report(processed: chosen, original: original) }
     }
 
     private func run(_ file: MediaFile, from start: Rational) async {
@@ -217,8 +269,11 @@ public actor PreviewPlayer {
         var heldAudio: AudioPacket?
         var started = false
         var late = 0
+        var shown = start
         do {
             while !Task.isCancelled, let frame = try video.next() {
+                await Task.yield()
+                if Task.isCancelled { break }
                 if frame.presentationTime < start { continue }
                 let rendered = try engine.process(frame, framePeriod: period)
                 let original = try originalEngine.renderOriginal(frame)
@@ -233,6 +288,7 @@ public actor PreviewPlayer {
                 try report(processed: rendered.last, original: original)
                 try present(original, on: sinks.original, at: original.presentationTime)
                 for output in rendered { try present(output, on: sinks.processed, at: output.presentationTime) }
+                shown = frame.presentationTime
                 if !started, !rendered.isEmpty {
                     synchroniser.setRate(1, time: CMTime(value: start.numerator, timescale: CMTimeScale(start.denominator)))
                     started = true
@@ -243,9 +299,28 @@ public actor PreviewPlayer {
                 onReduced(late > 5)
                 if ahead > Self.lead { try await Task.sleep(for: .seconds(ahead - Self.lead)) }
             }
+            try Task.checkCancellation()
+            for output in try engine.finish() {
+                try present(output, on: sinks.processed, at: output.presentationTime)
+                shown = max(shown, output.presentationTime)
+            }
+            if !started { synchroniser.setRate(1, time: CMTime(value: start.numerator, timescale: CMTimeScale(start.denominator))) }
+            let remaining = shown.seconds - synchroniser.currentTime().seconds
+            if remaining > 0 { try await Task.sleep(for: .seconds(remaining)) }
+            finishPlayback(at: shown)
         } catch {
             if !(error is CancellationError) { onReduced(true) }
         }
+    }
+
+    private func finishPlayback(at time: Rational) {
+        guard playing, !Task.isCancelled else { return }
+        playing = false
+        position = time
+        synchroniser.rate = 0
+        onEnded()
+        guard stillEngine != nil else { return }
+        do { try showStill() } catch { onFailure(error) }
     }
 
     private func present(_ frame: RenderedFrame, on renderer: AVSampleBufferVideoRenderer, at time: Rational) throws {

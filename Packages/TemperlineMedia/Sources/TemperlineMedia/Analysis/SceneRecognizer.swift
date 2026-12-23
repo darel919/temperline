@@ -39,7 +39,7 @@ enum SceneRecognizer {
         for row in rows {
             for column in columns {
                 let index = row * width + column
-                sum += SIMD2(Float(frame.cb.samples[index]) - 128, Float(frame.cr.samples[index]) - 128) / 224
+                sum += SIMD2(Float(frame.cb.samples[index]) - 128, Float(frame.cr.samples[index]) - 128) / 255
             }
         }
         return sum / Float(columns.count * rows.count)

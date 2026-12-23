@@ -16,19 +16,23 @@ public enum ColourDecider {
     }
 
     public static func correction(for statistics: ShotStatistics) -> ShotCorrection {
+        let (values, confidence) = steady(statistics)
+        let steps = driftSteps(base: values, statistics: statistics, confidence: confidence)
+        return ShotCorrection(
+            steps: steps,
+            confidence: confidence,
+            reason: reasons(values, statistics, steps: steps)
+        )
+    }
+
+    static func steady(_ statistics: ShotStatistics) -> (values: ColourValues, confidence: Float) {
         let estimates = tintEstimates(statistics)
         let confidence = agreementConfidence(estimates)
         let reference = ToneMath.average(estimates)
         var values = baseValues(statistics, confidence: confidence, reference: reference)
         applyProtection(&values, statistics)
         values = clamped(values)
-        values = selfChecked(values, statistics)
-        let steps = driftSteps(base: values, statistics: statistics)
-        return ShotCorrection(
-            steps: steps,
-            confidence: Float(confidence),
-            reason: reasons(values, statistics, steps: steps)
-        )
+        return (selfChecked(values, statistics), Float(confidence))
     }
 
     static func tintEstimates(_ statistics: ShotStatistics) -> [SIMD2<Float>] {
@@ -66,9 +70,9 @@ public enum ColourDecider {
     static func baseValues(_ statistics: ShotStatistics, confidence: Double, reference: SIMD2<Float>) -> ColourValues {
         let confidenceScale = Float(confidence)
         return ColourValues(
-            black: blackFix(statistics.brightness),
-            white: whiteFix(statistics.brightness),
-            gamma: gammaFix(statistics.brightness),
+            black: blackFix(statistics.brightness.displayed),
+            white: whiteFix(statistics.brightness.displayed),
+            gamma: gammaFix(statistics.brightness.displayed),
             contrast: contrastLift(statistics),
             colour: colourLift(statistics),
             shadowTint: castCorrection(statistics.shadowTint, reference: reference, confidence: confidenceScale),
@@ -88,32 +92,34 @@ public enum ColourDecider {
     }
 
     static func blackFix(_ brightness: BrightnessPercentiles) -> Float {
-        guard brightness.p0_5 > 0.06 else { return 0 }
-        return -min(14, (brightness.p0_5 - 0.02) * 255 * 0.7)
+        guard brightness.p0_5 > 0.02 else { return 0 }
+        let shadowDetailRoom = min(max((brightness.p50 - brightness.p0_5 - 0.05) / 0.15, 0), 1)
+        return -min(14, (brightness.p0_5 - 0.012) * 255 * 0.7) * shadowDetailRoom
     }
 
     static func whiteFix(_ brightness: BrightnessPercentiles) -> Float {
         guard brightness.p99_5 < 0.95 else { return 0 }
-        return min(22, (0.98 - brightness.p99_5) * 255 * 0.8)
+        return min(22, (0.97 - brightness.p99_5) * 255 * 0.8)
     }
 
     static func gammaFix(_ brightness: BrightnessPercentiles) -> Float {
-        guard brightness.p50 < 0.42 else { return 1 }
-        return max(0.85, 1 - (0.42 - brightness.p50) * 0.6)
+        guard brightness.p50 < 0.38 else { return 1 }
+        let signal = min(brightness.p50 / 0.1, 1)
+        return max(0.85, 1 - (0.38 - brightness.p50) * 0.6 * signal)
     }
 
     static func contrastLift(_ statistics: ShotStatistics) -> Float {
         var lift: Float = 1.06
-        if statistics.brightness.spread > 0.75 { lift = 1.02 }
+        if statistics.brightness.displayed.spread > 0.86 { lift = 1.02 }
         if statistics.clippedShare > 0.02 { lift = min(lift, 1.03) }
         return lift
     }
 
     static func colourLift(_ statistics: ShotStatistics) -> Float {
-        let muted = max(0, 0.3 - statistics.colourfulness)
-        var boost = min(0.25, 0.08 + 0.2 * muted)
-        let darkness = min(max(statistics.meanLuma * 2, 0.4), 1)
-        let noiseHold = 1 - min(max(statistics.noise * 4, 0), 0.5)
+        let muted = max(0, 0.25 - statistics.colourfulness)
+        var boost = min(0.25, 0.08 + 0.8 * muted)
+        let darkness = min(max(statistics.meanLuma * 3, 0.6), 1)
+        let noiseHold = 1 - min(max(statistics.noise * 6, 0), 0.6)
         boost *= darkness * noiseHold
         return 1 + max(boost, 0.02)
     }

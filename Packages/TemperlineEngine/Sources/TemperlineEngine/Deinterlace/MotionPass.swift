@@ -69,6 +69,10 @@ struct MotionPass {
 
     private static let distanceWeights: [Float] = [1.0, 0.7, 0.45]
 
+    static func weight(distance: Int) -> Float {
+        distanceWeights[min(abs(distance), distanceWeights.count) - 1]
+    }
+
     func buildPyramid(_ pyramid: Pyramid, from plane: any MTLTexture, on encoder: any MTLComputeCommandEncoder) {
         context.dispatch(
             "smoothVertical", on: encoder, textures: [plane, pyramid.images[0]],
@@ -108,7 +112,7 @@ struct MotionPass {
         var parameters = FusionParameters(
             parity: Int32(input.target.parity), referenceCount: Int32(input.references.count),
             referenceParity: input.references.map { Int32($0.parity) },
-            distanceWeight: input.references.map { Self.distanceWeights[min(abs($0.distance), 3) - 1] },
+            distanceWeight: input.references.map { Self.weight(distance: $0.distance) },
             referenceDistance: input.references.map { Int32($0.distance) })
         let outputs = output.all
         for (planeIndex, guess) in input.guess.all.enumerated() {

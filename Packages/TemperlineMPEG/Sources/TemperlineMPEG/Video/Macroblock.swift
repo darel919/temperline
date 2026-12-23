@@ -92,10 +92,14 @@ extension SliceDecoder {
         }
         var target = plane.base + y * plane.stride + x
         for line in 0..<8 {
-            for sample in 0..<8 {
-                let base: Int32 = isIntra ? 0 : Int32(target[sample])
-                target[sample] = UInt8(clamping: base &+ block[line * 8 + sample])
+            var value = UnsafeRawPointer(block + line * 8).loadUnaligned(as: SIMD8<Int32>.self)
+            if !isIntra {
+                let predicted = UnsafeRawPointer(target).loadUnaligned(as: SIMD8<UInt8>.self)
+                value &+= SIMD8<Int32>(truncatingIfNeeded: predicted)
             }
+            let clamped = value.clamped(lowerBound: .zero, upperBound: SIMD8(repeating: 255))
+            UnsafeMutableRawPointer(target)
+                .storeBytes(of: SIMD8<UInt8>(truncatingIfNeeded: clamped), as: SIMD8<UInt8>.self)
             target += stride
         }
     }

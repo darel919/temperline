@@ -64,21 +64,30 @@ struct BottomBar: View {
                 .accessibilityLabel("Stop converting")
             } else {
                 Button {
-                    model.startConversion()
+                    model.convertScope()
                 } label: {
-                    Text(
-                        String(
-                            format: String(localized: "Convert (%lld)"),
-                            Int64(model.convertibleEntries.count)))
+                    Text(convertTitle)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!model.canConvert)
-                .accessibilityLabel("Convert")
+                .accessibilityLabel(Text(convertTitle))
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    private var convertTitle: String {
+        let targets = model.conversionTargets
+        let count = Int64(targets.count)
+        if targets.contains(where: \.isRepeatable) {
+            return String(format: String(localized: "Convert Again (%lld)"), count)
+        }
+        if !model.selection.isEmpty {
+            return String(format: String(localized: "Convert Selected (%lld)"), count)
+        }
+        return String(format: String(localized: "Convert All (%lld)"), count)
     }
 }

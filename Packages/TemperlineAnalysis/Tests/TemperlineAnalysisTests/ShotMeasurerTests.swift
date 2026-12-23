@@ -61,6 +61,11 @@ struct ShotMeasurerTests {
         #expect(statistics.quarterTints[3].y > 0)
     }
 
+    @Test func aTenSecondShotIsMeasuredInSections() {
+        let frames = (0..<5).map { gradientFrame(time: $0 * 2) }
+        #expect(ShotMeasurer.measure(frames: frames, scene: .unknown).sections.count == 4)
+    }
+
     @Test func sceneHintsFlowIntoStatistics() {
         let skin = SIMD2<Float>(-0.05, 0.08)
         let scene = SceneHints(
@@ -104,5 +109,14 @@ struct ShotMeasurerTests {
             UInt8(clamping: (x * 4 + y * 2) % 256)
         }
         return makeFrame(luma: plane, cb: cb, cr: cr, time: time)
+    }
+}
+
+struct TintScaleTests {
+    @Test func aThreeLevelCastMeasuresAsThreeLevels() {
+        let plane = makePlane(width: 64, height: 48) { x, _ in UInt8(100 + x % 32) }
+        let statistics = ShotMeasurer.measure(frames: [makeFrame(luma: plane, cb: 131, cr: 126)], scene: SceneHints())
+        #expect(abs(statistics.midTint.x - 3.0 / 255) < 0.0001)
+        #expect(abs(statistics.midTint.y + 2.0 / 255) < 0.0001)
     }
 }

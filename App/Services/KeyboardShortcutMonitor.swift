@@ -9,6 +9,7 @@ final class KeyboardShortcutMonitor {
     var onSpace: (() -> Void)?
     var onStep: ((Int) -> Void)?
     var onRemove: (() -> Void)?
+    var onDeselect: (() -> Void)?
     var onDivider: ((Double) -> Void)?
     var onMarkIn: (() -> Void)?
     var onMarkOut: (() -> Void)?
@@ -29,8 +30,7 @@ final class KeyboardShortcutMonitor {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard event.window != nil else { return false }
-        guard event.window?.attachedSheet == nil else { return false }
+        guard let window = event.window, window.isMainWindow, window.attachedSheet == nil else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .option, .control])
         if modifiers == .option {
             if event.keyCode == 123 {
@@ -65,6 +65,9 @@ final class KeyboardShortcutMonitor {
             return true
         case 124:
             onStep?(1)
+            return true
+        case 53:
+            onDeselect?()
             return true
         case 51, 117:
             onRemove?()

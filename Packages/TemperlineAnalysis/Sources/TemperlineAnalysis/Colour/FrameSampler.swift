@@ -72,7 +72,8 @@ struct TintTally: Equatable {
 
     var average: SIMD2<Float> {
         guard count > 0 else { return .zero }
-        return SIMD2(Float(sum.x / Double(count)), Float(sum.y / Double(count)))
+        let scale = 255 * Double(count)
+        return SIMD2(Float(sum.x / scale), Float(sum.y / scale))
     }
 
     mutating func add(_ value: SIMD2<Double>) {

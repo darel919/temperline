@@ -23,6 +23,8 @@ public struct ClipSettings: Codable, Sendable, Equatable, Hashable {
     public var warmth: Double
     public var colour: Double
     public var trim: TrimRange?
+    public var stabilisation: Double?
+    public var remaster: Bool
 
     public init(
         fieldOrder: FieldOrder = .automatic,
@@ -32,7 +34,8 @@ public struct ClipSettings: Codable, Sendable, Equatable, Hashable {
         brightness: Double = 0,
         contrast: Double = 0,
         warmth: Double = 0,
-        colour: Double = 0
+        colour: Double = 0,
+        remaster: Bool = true
     ) {
         self.fieldOrder = fieldOrder
         self.shape = shape
@@ -42,6 +45,26 @@ public struct ClipSettings: Codable, Sendable, Equatable, Hashable {
         self.contrast = contrast
         self.warmth = warmth
         self.colour = colour
+        self.remaster = remaster
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        fieldOrder = try container.decode(FieldOrder.self, forKey: .fieldOrder)
+        shape = try container.decode(Shape.self, forKey: .shape)
+        autoColour = try container.decode(Bool.self, forKey: .autoColour)
+        amount = try container.decode(Double.self, forKey: .amount)
+        brightness = try container.decode(Double.self, forKey: .brightness)
+        contrast = try container.decode(Double.self, forKey: .contrast)
+        warmth = try container.decode(Double.self, forKey: .warmth)
+        colour = try container.decode(Double.self, forKey: .colour)
+        trim = try container.decodeIfPresent(TrimRange.self, forKey: .trim)
+        stabilisation = try container.decodeIfPresent(Double.self, forKey: .stabilisation)
+        remaster = try container.decodeIfPresent(Bool.self, forKey: .remaster) ?? Self.default.remaster
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case fieldOrder, shape, autoColour, amount, brightness, contrast, warmth, colour, trim, stabilisation, remaster
     }
 
     public static let `default` = ClipSettings()

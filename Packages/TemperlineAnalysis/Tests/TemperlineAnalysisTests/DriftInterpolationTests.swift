@@ -15,10 +15,18 @@ struct DriftInterpolationTests {
 
     @Test func twoStepsBlendOverTwoSeconds() {
         let correction = ShotCorrection(steps: [ColourValues(black: -4), ColourValues(black: -8)], confidence: 1, reason: [])
-        #expect(correction.values(at: 0, duration: 10).black == -4)
-        #expect(abs(correction.values(at: 1, duration: 10).black - (-6)) < 0.01)
-        #expect(correction.values(at: 2, duration: 10).black == -8)
+        #expect(correction.values(at: 4, duration: 10).black == -4)
+        #expect(abs(correction.values(at: 5, duration: 10).black - (-6)) < 0.01)
+        #expect(correction.values(at: 6, duration: 10).black == -8)
         #expect(correction.values(at: 9, duration: 10).black == -8)
+    }
+
+    @Test func eachSectionGetsItsOwnValueInItsOwnTime() {
+        let steps = [-2, -4, -6, -8].map { ColourValues(black: Float($0)) }
+        let correction = ShotCorrection(steps: steps, confidence: 1, reason: [])
+        for (index, step) in steps.enumerated() {
+            #expect(correction.values(at: Double(index) * 10 + 5, duration: 40).black == step.black)
+        }
     }
 
     @Test func blendNeverRunsPastAStep() {

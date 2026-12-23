@@ -19,8 +19,8 @@ extension AppModel {
         return base * scale + 256_000
     }
 
-    var estimatedBytes: Int64 {
-        Int64(convertibleEntries.reduce(0.0) { $0 + $1.outputDuration } * estimatedVideoBitrate / 8)
+    func estimatedBytes(of items: [QueueEntry]) -> Int64 {
+        Int64(items.reduce(0.0) { $0 + $1.outputDuration } * estimatedVideoBitrate / 8)
     }
 
     func outputRate(for entry: QueueEntry) -> Double {
@@ -29,7 +29,7 @@ extension AppModel {
     }
 
     var estimatedFrames: Double {
-        convertibleEntries.reduce(0.0) { $0 + $1.outputDuration * outputRate(for: $1) }
+        estimatedEntries.reduce(0.0) { $0 + $1.outputDuration * outputRate(for: $1) }
     }
 
     var estimatedSeconds: Double {
@@ -43,8 +43,8 @@ extension AppModel {
     }
 
     var estimateText: String {
-        guard isConverting || !convertibleEntries.isEmpty else { return "" }
-        let size = Formatters.bytes(estimatedBytes)
+        guard !estimatedEntries.isEmpty else { return "" }
+        let size = Formatters.bytes(estimatedBytes(of: estimatedEntries))
         let time = Formatters.duration(remainingSeconds)
         return String(format: String(localized: "About %@ · %@"), size, time)
     }

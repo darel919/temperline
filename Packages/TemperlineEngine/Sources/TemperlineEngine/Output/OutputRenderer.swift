@@ -12,6 +12,36 @@ private struct ScaleParameters: BitwiseCopyable {
     var vertical: Int32
 }
 
+private struct GradedTextures {
+    let luma: any MTLTexture
+    let chroma: any MTLTexture
+    let lumaRows: any MTLTexture
+    let chromaRows: any MTLTexture
+}
+
+extension MetalContext {
+    func resample(
+        _ source: any MTLTexture, into target: any MTLTexture, through rows: any MTLTexture,
+        on encoder: any MTLComputeCommandEncoder
+    ) {
+        let horizontal = ScaleParameters(scale: Float(source.width) / Float(target.width), offset: 0, vertical: 0)
+        let vertical = ScaleParameters(scale: Float(source.height) / Float(target.height), offset: 0, vertical: 1)
+        dispatch(
+            "resample", on: encoder, textures: [source, rows], bytes: packed(horizontal),
+            width: rows.width, height: rows.height)
+        dispatch(
+            "resample", on: encoder, textures: [rows, target], bytes: packed(vertical),
+            width: target.width, height: target.height)
+    }
+}
+
+private struct WarpParameters: BitwiseCopyable {
+    var columnX: SIMD2<Float>
+    var columnY: SIMD2<Float>
+    var offset: SIMD2<Float>
+    var chroma: Int32
+}
+
 private struct StoreParameters: BitwiseCopyable {
     var scale: Float
     var maximum: Float
@@ -27,12 +57,9 @@ private struct PixelBufferTextures {
 final class OutputRenderer {
     let configuration: EngineConfiguration
     private let context: MetalContext
-    private let gradedLuma: any MTLTexture
-    private let gradedChroma: any MTLTexture
-    private let lumaRows: any MTLTexture
+    private var graded: GradedTextures?
     private let lumaScaled: any MTLTexture
     private let lumaSharp: any MTLTexture
-    private let chromaRows: any MTLTexture
     private let chromaScaled: any MTLTexture
     private let table: any MTLTexture
     private var tableValues: [SIMD3<Float>] = []
@@ -40,18 +67,14 @@ final class OutputRenderer {
     private var cache: CVMetalTextureCache?
 
     var noise: Float = 0.008
+    var correction: FrameCorrection?
 
     init(context: MetalContext, configuration: EngineConfiguration) throws {
         self.context = context
         self.configuration = configuration
-        let source = configuration.source
         let output = configuration.output
-        gradedLuma = try context.texture(.r16Float, width: source.width, height: source.height)
-        gradedChroma = try context.texture(.rg16Float, width: source.width, height: source.height)
-        lumaRows = try context.texture(.r16Float, width: output.width, height: source.height)
         lumaScaled = try context.texture(.r16Float, width: output.width, height: output.height)
         lumaSharp = try context.texture(.r16Float, width: output.width, height: output.height)
-        chromaRows = try context.texture(.rg16Float, width: output.width / 2, height: source.height)
         chromaScaled = try context.texture(.rg16Float, width: output.width / 2, height: output.height / 2)
         table = try Self.makeTable(context)
         try makePool()
@@ -100,17 +123,34 @@ final class OutputRenderer {
         }
     }
 
+    private func gradedTextures(width: Int, height: Int) throws -> GradedTextures {
+        if let graded, graded.luma.width == width, graded.luma.height == height { return graded }
+        let output = configuration.output
+        let textures = GradedTextures(
+            luma: try context.texture(.r16Float, width: width, height: height),
+            chroma: try context.texture(.rg16Float, width: width, height: height),
+            lumaRows: try context.texture(.r16Float, width: output.width, height: height),
+            chromaRows: try context.texture(.rg16Float, width: output.width / 2, height: height))
+        graded = textures
+        return textures
+    }
+
     func render(_ planes: PlaneSet, on encoder: any MTLComputeCommandEncoder) throws -> CVPixelBuffer {
         let target = try makeTarget()
+        let graded = try gradedTextures(width: planes.luma.width, height: planes.luma.height)
         context.dispatch(
-            "applyColour", on: encoder, textures: planes.all + [table, gradedLuma, gradedChroma],
-            width: gradedLuma.width, height: gradedLuma.height)
-        scale(on: encoder)
+            "applyColour", on: encoder, textures: planes.all + [table, graded.luma, graded.chroma],
+            width: graded.luma.width, height: graded.luma.height)
+        if let correction {
+            warp(correction, from: graded, on: encoder)
+        } else {
+            scale(graded, on: encoder)
+        }
         var luma = lumaScaled
         if configuration.detail != .off {
             context.dispatch(
                 "sharpen", on: encoder, textures: [lumaScaled, lumaSharp],
-                bytes: packed(configuration.detail.strength) + packed(noise),
+                bytes: packed(configuration.sharpening) + packed(noise),
                 width: lumaSharp.width, height: lumaSharp.height)
             luma = lumaSharp
         }
@@ -119,18 +159,40 @@ final class OutputRenderer {
         return target.buffer
     }
 
-    private func scale(on encoder: any MTLComputeCommandEncoder) {
-        let horizontal = Float(configuration.source.width) / Float(configuration.output.width)
-        let vertical = Float(configuration.source.height) / Float(configuration.output.height)
+    private func scale(_ graded: GradedTextures, on encoder: any MTLComputeCommandEncoder) {
+        context.resample(graded.luma, into: lumaScaled, through: graded.lumaRows, on: encoder)
+        let horizontal = Float(graded.luma.width) / Float(configuration.output.width)
+        let vertical = Float(graded.luma.height) / Float(configuration.output.height)
         let passes: [(any MTLTexture, any MTLTexture, ScaleParameters)] = [
-            (gradedLuma, lumaRows, ScaleParameters(scale: horizontal, offset: 0, vertical: 0)),
-            (lumaRows, lumaScaled, ScaleParameters(scale: vertical, offset: 0, vertical: 1)),
-            (gradedChroma, chromaRows, ScaleParameters(scale: horizontal * 2, offset: -0.5 * horizontal, vertical: 0)),
-            (chromaRows, chromaScaled, ScaleParameters(scale: vertical * 2, offset: 0, vertical: 1)),
+            (graded.chroma, graded.chromaRows,
+             ScaleParameters(scale: horizontal * 2, offset: -0.5 * horizontal, vertical: 0)),
+            (graded.chromaRows, chromaScaled, ScaleParameters(scale: vertical * 2, offset: 0, vertical: 1)),
         ]
         for (source, target, parameters) in passes {
             context.dispatch(
                 "resample", on: encoder, textures: [source, target], bytes: packed(parameters),
+                width: target.width, height: target.height)
+        }
+    }
+
+    private func warp(
+        _ correction: FrameCorrection, from graded: GradedTextures, on encoder: any MTLComputeCommandEncoder
+    ) {
+        let output = SIMD2(Float(configuration.output.width), Float(configuration.output.height))
+        let ratio = SIMD2(Float(graded.luma.width), Float(graded.luma.height)) / output
+        let cosine = cos(correction.angle)
+        let sine = sin(correction.angle)
+        let rotateX = SIMD2(cosine, -sine)
+        let rotateY = SIMD2(sine, cosine)
+        let centre = output / 2
+        let origin = centre / correction.zoom + SIMD2(correction.x, correction.y) * output
+        let offset = (centre - (rotateX * origin.x + rotateY * origin.y)) * ratio
+        for (source, target, chroma) in [(graded.luma, lumaScaled, Int32(0)), (graded.chroma, chromaScaled, Int32(1))] {
+            let parameters = WarpParameters(
+                columnX: rotateX * ratio / correction.zoom, columnY: rotateY * ratio / correction.zoom,
+                offset: offset, chroma: chroma)
+            context.dispatch(
+                "warp", on: encoder, textures: [source, target], bytes: packed(parameters),
                 width: target.width, height: target.height)
         }
     }

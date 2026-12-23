@@ -5,20 +5,19 @@ extension ShotCorrection {
 
     public func values(at time: Double, duration: Double) -> ColourValues {
         guard steps.count > 1, duration > 0 else { return primary }
-        let positions = (0..<steps.count).map { Double($0) / Double(steps.count - 1) * duration }
-        guard let first = positions.first, let last = positions.last else { return primary }
-        if time <= first { return steps[0] }
-        if time >= last { return steps[steps.count - 1] }
-        for index in 0..<(steps.count - 1) where time >= positions[index] && time < positions[index + 1] {
-            let start = positions[index]
-            let blend = min(Self.minimumBlend, positions[index + 1] - start)
-            let t = blend > 0 ? min(max((time - start) / blend, 0), 1) : 1
-            return steps[index].blended(with: steps[index + 1], amount: Float(smooth(t)))
+        let section = duration / Double(steps.count)
+        let blend = min(Self.minimumBlend, section)
+        var result = primary
+        for index in 1..<steps.count {
+            let lower = section * Double(index) - blend / 2
+            if time <= lower { break }
+            result = result.blended(with: steps[index], amount: Self.smooth((time - lower) / blend))
         }
-        return primary
+        return result
     }
 
-    private func smooth(_ t: Double) -> Double {
-        t * t * (3 - 2 * t)
+    public static func smooth(_ share: Double) -> Float {
+        let t = min(max(share, 0), 1)
+        return Float(t * t * (3 - 2 * t))
     }
 }

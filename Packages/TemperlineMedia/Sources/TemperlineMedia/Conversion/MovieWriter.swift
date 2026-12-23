@@ -12,8 +12,8 @@ struct MovieWriter {
     private let audio: AVAssetWriterInput?
     private let audioFormat: CMAudioFormatDescription?
 
-    static let hevcQuality = 0.5
-    static let h264Quality = 0.62
+    static let hevcQuality = 0.6
+    static let h264Quality = 0.7
 
     init(
         url: URL, fileType: AVFileType, configuration: EngineConfiguration, format: VideoFormat,

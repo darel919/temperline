@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import SwiftUI
+import TemperlineMedia
 
 @main
+enum TemperlineMain {
+    static func main() {
+        AnalysisHelper.serveIfRequested()
+        TemperlineApp.main()
+    }
+}
+
 struct TemperlineApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()

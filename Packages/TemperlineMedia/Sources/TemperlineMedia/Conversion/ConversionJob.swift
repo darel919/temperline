@@ -8,7 +8,7 @@ import TemperlineMPEG
 
 public struct ConversionJob: Sendable {
     private let context: MetalContext
-    private let gate: PauseGate
+    let gate: PauseGate
     private static let framesInFlight = 3
     private static let previewInterval: TimeInterval = 0.1
     private static let trimMargin = Rational(1, 2)
@@ -50,6 +50,8 @@ public struct ConversionJob: Sendable {
         let engine = try VideoEngine(context: context, configuration: plan.configuration)
         let source = plan.colour
         engine.setColour { source.table(at: $0) }
+        let stabilisation = plan.stabilisation
+        engine.setStabilisation { stabilisation.correction(at: $0.seconds) }
         engine.setNoise(plan.noise)
         let writer = try MovieWriter(
             url: url, fileType: plan.fileType, configuration: plan.configuration, format: plan.format,

@@ -36,7 +36,9 @@ kernel void applyColour(
     texture2d<float, access::write> chromaOut [[texture(5)]],
     uint2 id [[thread_position_in_grid]])
 {
-    float2 chroma = float2(float(id.x) * 0.5 + 0.5, float(id.y) * 0.5 + 0.25);
+    float2 factor = float2(cb.get_width(), cb.get_height()) * 2.0 / float2(lumaOut.get_width(), lumaOut.get_height());
+    float2 source = (float2(id) + 0.5) * factor - 0.5;
+    float2 chroma = source * 0.5 + float2(0.5, 0.25);
     float3 colour = float3(luma.read(id).r, cb.sample(bilinear, chroma).r, cr.sample(bilinear, chroma).r);
     float3 graded = tetrahedral(table, colour);
     lumaOut.write(float4(graded.x), id);
@@ -76,6 +78,38 @@ kernel void resample(
         int2 position = vertical ? int2(id.x, sample) : int2(sample, id.y);
         sum += weight * source.read(uint2(clamp(position, int2(0), limit)));
         total += weight;
+    }
+    target.write(sum / total, id);
+}
+
+struct WarpParameters {
+    float2 columnX;
+    float2 columnY;
+    float2 offset;
+    int chroma;
+};
+
+kernel void warp(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::write> target [[texture(1)]],
+    constant WarpParameters &parameters [[buffer(0)]],
+    uint2 id [[thread_position_in_grid]])
+{
+    float2 output = parameters.chroma != 0
+        ? (float2(id) + 0.5) * 2.0 - float2(0.5, 0.0)
+        : float2(id) + 0.5;
+    float2 centre = parameters.columnX * output.x + parameters.columnY * output.y + parameters.offset - 0.5;
+    int2 limit = int2(source.get_width() - 1, source.get_height() - 1);
+    int2 start = int2(floor(centre)) - 3;
+    float4 sum = float4(0);
+    float total = 0;
+    for (int y = 0; y < 8; y++) {
+        float vertical = spline64(float(start.y + y) - centre.y);
+        for (int x = 0; x < 8; x++) {
+            float weight = vertical * spline64(float(start.x + x) - centre.x);
+            sum += weight * source.read(uint2(clamp(start + int2(x, y), int2(0), limit)));
+            total += weight;
+        }
     }
     target.write(sum / total, id);
 }

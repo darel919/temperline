@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import Dispatch
-
 struct SliceData: Sendable {
     var row: Int
     var bytes: [UInt8]
@@ -9,9 +7,9 @@ struct SliceData: Sendable {
 
 enum PictureDecoder {
     static func decode(_ slices: [SliceData], context: PictureContext) {
-        DispatchQueue.concurrentPerform(iterations: slices.count) { index in
+        for index in 0..<slices.count {
             let slice = slices[index]
-            guard slice.row < context.rows else { return }
+            guard slice.row < context.rows else { continue }
             slice.bytes.withUnsafeBufferPointer { bytes in
                 withUnsafeTemporaryAllocation(of: Int32.self, capacity: 64) { block in
                     guard let base = block.baseAddress else { return }

@@ -12,7 +12,7 @@ public struct ClipAnalysis: Sendable, Equatable, Codable {
 
 private struct Sample {
     var time: Double
-    var frames: [VideoFrame]
+    var frame: VideoFrame
 }
 
 public enum ClipAnalyzer {
@@ -56,14 +56,14 @@ public enum ClipAnalyzer {
         for index in 0..<max(1, Int((duration / step).rounded(.up))) {
             try Task.checkCancellation()
             let time = Double(index) * step
-            let frames = try read(file.video(from: Rational(Int64(time * 90_000), 90_000)), count: 2)
-            if !frames.isEmpty { samples.append(Sample(time: time, frames: frames)) }
+            var reader = file.video(from: Rational(Int64(time * 90_000), 90_000))
+            if let frame = try reader.next() { samples.append(Sample(time: time, frame: frame)) }
         }
-        return try await plan(samples, duration: duration)
+        return try await plan(samples, of: file, duration: duration)
     }
 
-    private static func plan(_ samples: [Sample], duration: Double) async throws -> ColourPlan {
-        let representatives = samples.compactMap(\.frames.first)
+    private static func plan(_ samples: [Sample], of file: MediaFile, duration: Double) async throws -> ColourPlan {
+        let representatives = samples.map(\.frame)
         let ranges = SceneCutDetector.shots(frames: representatives)
         var statistics: [ShotStatistics] = []
         for range in ranges {
@@ -75,10 +75,16 @@ public enum ClipAnalyzer {
             statistics.append(ShotMeasurer.measure(frames: frames, scene: hints))
         }
         let corrections = ColourDecider.corrections(for: statistics)
-        let starts = ranges.map { samples[$0.lowerBound].time }
-        let shots = zip(starts, corrections).enumerated().map { index, pair in
-            let end = index + 1 < starts.count ? starts[index + 1] : duration
-            return PlannedShot(start: pair.0, duration: max(end - pair.0, 0.04), correction: pair.1)
+        let boundaries = try ranges.map { range in
+            guard range.lowerBound > 0 else { return ShotBoundary(start: samples[0].time, continuous: false) }
+            return try ShotBoundary.between(
+                samples[range.lowerBound - 1].time, and: samples[range.lowerBound].time, in: file)
+        }
+        let shots = zip(boundaries, corrections).enumerated().map { index, pair in
+            let end = index + 1 < boundaries.count ? boundaries[index + 1].start : duration
+            return PlannedShot(
+                start: pair.0.start, duration: max(end - pair.0.start, 0.04), correction: pair.1,
+                continuous: pair.0.continuous)
         }
         return ColourPlan(shots: shots)
     }

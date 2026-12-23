@@ -14,11 +14,6 @@ public final class MetalContext: Sendable {
     let queue: any MTLCommandQueue
     private let pipelines: [String: any MTLComputePipelineState]
 
-    private static let kernels = [
-        "spatialGuessLuma", "spatialGuessChroma", "smoothVertical", "downsample", "searchMotion",
-        "fuseFields", "combCheck", "applyColour", "resample", "sharpen", "storePlane",
-    ]
-
     public init() throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw EngineError.noDevice
@@ -27,7 +22,7 @@ public final class MetalContext: Sendable {
         self.queue = queue
         let library = try device.makeDefaultLibrary(bundle: .module)
         var states: [String: any MTLComputePipelineState] = [:]
-        for name in Self.kernels {
+        for name in library.functionNames {
             guard let function = library.makeFunction(name: name) else { throw EngineError.missingKernel(name) }
             states[name] = try device.makeComputePipelineState(function: function)
         }

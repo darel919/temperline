@@ -79,10 +79,6 @@ extension AppModel {
         for entry in added where entry.status == .pending {
             beginAnalysis(of: entry.id)
         }
-        if selection.isEmpty, let first = added.first {
-            selection = [first.id]
-            loadPreviewForSelection()
-        }
         if isConverting {
             for entry in added where entry.status == .pending {
                 if isDirectCardItem(entry.id) {
@@ -277,6 +273,11 @@ extension AppModel {
         } else {
             enqueue([entries[index]])
         }
+    }
+
+    func convertScope() {
+        guard canConvert else { return }
+        convert(conversionTargets.map(\.id))
     }
 
     func includeConverted(_ id: UUID) {

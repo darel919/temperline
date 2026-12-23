@@ -7,7 +7,14 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        @Bindable var model = model
         Form {
+            Section("Preview") {
+                Toggle("Full-quality preview", isOn: $model.fullQualityPreview)
+                Text("When off, the preview is softer and renders faster. Converted files are not affected.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Cards") {
                 Picker(
                     "Detect",

@@ -14,6 +14,13 @@ struct BitReader {
     }
 
     private mutating func refill() {
+        if index + 4 <= bytes.count, let start = bytes.baseAddress, available <= 32 {
+            let word = UInt32(bigEndian: UnsafeRawPointer(start + index).loadUnaligned(as: UInt32.self))
+            cache |= UInt64(word) << (32 - available)
+            available += 32
+            index += 4
+            return
+        }
         while available <= 56 {
             var next: UInt64 = 0
             if index < bytes.count {

@@ -27,7 +27,7 @@ struct TemperlineCommands: Commands {
         }
         CommandMenu("Conversion") {
             Button("Convert") {
-                model.startConversion()
+                model.convertScope()
             }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(!model.canConvert)
@@ -47,6 +47,11 @@ struct TemperlineCommands: Commands {
             Button("Remove Selected Clips") {
                 model.removeSelected()
             }
+            .disabled(model.selection.isEmpty)
+            Button("Deselect All") {
+                model.selection = []
+            }
+            .keyboardShortcut("a", modifiers: [.command, .shift])
             .disabled(model.selection.isEmpty)
         }
         CommandGroup(replacing: .help) {

@@ -171,6 +171,16 @@ struct ColourDeciderTests {
         #expect(correction.steps.count == 1)
     }
 
+    @Test func aShotThatBrightensIsCorrectedSectionBySection() {
+        let dim = ToneStatistics(
+            brightness: BrightnessPercentiles(p0_5: 0.08, p5: 0.1, p50: 0.2, p95: 0.5, p99_5: 0.6), meanLuma: 0.2)
+        let bright = ToneStatistics()
+        let correction = ColourDecider.correction(for: ShotStatistics(sections: [dim, dim, bright, bright]))
+        #expect(correction.steps.count == 4)
+        #expect(correction.steps.first?.gamma ?? 1 < correction.steps.last?.gamma ?? 0)
+        #expect(correction.steps.first?.white ?? 0 > correction.steps.last?.white ?? 0)
+    }
+
     @Test func correctionsStayWithinHardLimitsForRandomStatistics() {
         var generator = SplitMix64(seed: 7)
         for _ in 0..<200 {
@@ -231,5 +241,23 @@ struct ColourDeciderTests {
             Float.random(in: -0.3...0.3, using: &generator),
             Float.random(in: -0.3...0.3, using: &generator)
         )
+    }
+}
+
+struct DriftSafetyTests {
+    private let quarters: [SIMD2<Float>] = [SIMD2(0.04, 0), SIMD2(-0.04, 0), SIMD2(0, 0.04), SIMD2(0, -0.04)]
+
+    @Test func driftNeverReintroducesATintAProtectedSceneRemoved() {
+        let correction = ColourDecider.correction(
+            for: ShotStatistics(quarterTints: quarters, sceneKind: .forest))
+        #expect(correction.steps.allSatisfy { $0.midTint == .zero && $0.highlightTint == .zero })
+    }
+
+    @Test func driftIsNotCorrectedWithoutConfidenceInTheCast() {
+        let correction = ColourDecider.correction(
+            for: ShotStatistics(
+                shadowTint: SIMD2(0.04, 0), midTint: SIMD2(0, 0.04), highlightTint: SIMD2(-0.04, 0),
+                quarterTints: quarters))
+        #expect(correction.steps.allSatisfy { $0.midTint == .zero })
     }
 }

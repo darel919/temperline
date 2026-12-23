@@ -18,6 +18,7 @@ struct ConversionPlan: Sendable {
     var recordedAt: Date?
     var window: TrimWindow
     var audioEnd: Rational
+    var stabilisation: StabilisationPlan
     var fileType: AVFileType { .mp4 }
     var fileExtension: String { "mp4" }
 }
@@ -74,7 +75,7 @@ extension ConversionJob {
         let output = OutputSizing.size(raster: info.raster, shape: info.shape, setting: request.settings.size)
         let configuration = EngineConfiguration(
             source: info.raster, output: output, scan: info.scan, tenBit: request.settings.format == .hevc,
-            detail: request.settings.detail)
+            detail: request.settings.detail, remaster: request.clip.remaster)
         let total = files.reduce(Rational.zero) { $0 + $1.info.duration }
         let framePeriod = Rational(info.frameRate.denominator, info.frameRate.numerator)
         let perFrame: Int64 = info.scan == .progressive ? 1 : 2
@@ -84,12 +85,17 @@ extension ConversionJob {
         let count = duration * info.frameRate
         let modified = try? first.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         let recorded = RecordingDateResolver.resolve(inStream: request.recordedAt, sourceModified: modified)
+        var stabilisation = StabilisationPlan.off
+        if let strength = request.clip.stabilisation, strength > 0 {
+            stabilisation = try await MotionAnalyzer.analyse(files, info: info, gate: gate).plan(strength: strength)
+        }
         return ConversionPlan(
             files: files, configuration: configuration, format: request.settings.format,
             colour: ColourTableSource(plan: analysis.colour, manual: request.clip.manualAdjustment),
             noise: 0.008, framePeriod: framePeriod,
             expectedFrames: Int(count.numerator / count.denominator * perFrame), duration: duration,
             recordedAt: recorded?.date, window: window,
-            audioEnd: window.end ?? total + Rational(1, 10))
+            audioEnd: window.end ?? total + Rational(1, 10),
+            stabilisation: stabilisation)
     }
 }

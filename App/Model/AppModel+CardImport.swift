@@ -151,17 +151,25 @@ extension AppModel {
 
     func scanCardSheet() async {
         guard let card = cardSheet.card else { return }
+        let scan = UUID()
+        cardSheet.scan = scan
         cardSheet.scanning = true
+        cardSheet.recordingsRead = 0
+        cardSheet.recordingsToRead = 0
         let ledger = (try? ImportLedger.load(from: AppPaths.ledger)) ?? ImportLedger()
-        let result = await Task.detached(priority: .userInitiated) { () -> (CardInventory, Double)? in
-            guard let inventory = try? CardInventoryScanner().scan(card: card) else { return nil }
-            var duration = 0.0
-            for file in inventory.recordings {
-                duration += (try? MediaFile(url: file.url))?.info.duration.seconds ?? 0
-            }
-            return (inventory, duration)
+        let found = await Task.detached(priority: .userInitiated) {
+            try? CardInventoryScanner().scan(card: card)
         }.value
-        guard !Task.isCancelled else { return }
+        guard cardSheet.scan == scan else { return }
+        cardSheet.recordingsToRead = found?.recordings.count ?? 0
+        var result: (CardInventory, Double)?
+        if let found {
+            let duration = await found.recordingSeconds { [weak self] done in
+                await self?.cardRecordingsRead(done, scan: scan)
+            }
+            result = (found, duration)
+        }
+        guard !Task.isCancelled, cardSheet.scan == scan else { return }
         guard let (inventory, duration) = result else {
             cardSheet.scanning = false
             cardSheet.scanFailed = true
@@ -183,6 +191,17 @@ extension AppModel {
         }
         cardSheet.scanning = false
         cardSheet.nameReady = true
+    }
+
+    private func cardRecordingsRead(_ count: Int, scan: UUID) {
+        guard cardSheet.scan == scan else { return }
+        cardSheet.recordingsRead = count
+    }
+
+    var cardSheetProgressText: String {
+        String(
+            format: String(localized: "Reading recording %lld of %lld…"),
+            Int64(cardSheet.recordingsRead), Int64(cardSheet.recordingsToRead))
     }
 
     var cardSheetHasEnoughSpace: Bool {

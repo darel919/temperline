@@ -11,12 +11,20 @@ enum Command {
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard let mode = arguments.first else {
-            print("usage: temperline-quality score <60p.y4m>... | speed <60p.y4m> | convert <clip.mpg> <folder> [hevc|h264]")
+            print("usage: temperline-quality score <60p.y4m>... | speed <60p.y4m> | convert <clip.mpg> <folder> [hevc|h264] | compare <folder> <clip.mpg>... | detail <truth.y4m> <interlaced.y4m> [folder]")
             return
         }
         if mode == "convert", arguments.count > 2 {
             let format = arguments.count > 3 ? VideoFormat(rawValue: arguments[3]) ?? .hevc : .hevc
             return try await convert(URL(filePath: arguments[1]), into: URL(filePath: arguments[2]), format: format)
+        }
+        if mode == "compare", arguments.count > 2 {
+            return try await Compare.run(arguments.dropFirst(2).map { URL(filePath: $0) }, into: URL(filePath: arguments[1]))
+        }
+        if mode == "detail", arguments.count > 2 {
+            return try DetailScore.run(
+                truth: URL(filePath: arguments[1]), interlaced: URL(filePath: arguments[2]),
+                dump: arguments.count > 3 ? URL(filePath: arguments[3]) : nil)
         }
         if mode == "speed", arguments.count > 1 { return try speed(URL(filePath: arguments[1])) }
         for path in arguments.dropFirst() {

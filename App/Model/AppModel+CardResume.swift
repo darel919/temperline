@@ -79,7 +79,7 @@ extension AppModel {
         for id in ordered(candidates) {
             guard let index = index(of: id) else { continue }
             let base = location(for: id).outputBase ?? destination
-            if FileManager.default.fileExists(atPath: base.path) {
+            if OutputLocation.isReachable(base) {
                 entries[index].item.status = .pending
                 resumable.append(id)
             } else {
