@@ -40,52 +40,6 @@ fn plane_load(index: i32, at: vec2<i32>) -> f32 {
     }
 }
 
-fn plane_sample(index: i32, at: vec2<f32>) -> f32 {
-    switch index {
-        case 0: {
-            return bilinear(plane0, at).r;
-        }
-        case 1: {
-            return bilinear(plane1, at).r;
-        }
-        case 2: {
-            return bilinear(plane2, at).r;
-        }
-        case 3: {
-            return bilinear(plane3, at).r;
-        }
-        case 4: {
-            return bilinear(plane4, at).r;
-        }
-        default: {
-            return bilinear(plane5, at).r;
-        }
-    }
-}
-
-fn field_load(index: i32, at: vec2<i32>) -> vec4<f32> {
-    switch index {
-        case 0: {
-            return load(field0, at);
-        }
-        case 1: {
-            return load(field1, at);
-        }
-        case 2: {
-            return load(field2, at);
-        }
-        case 3: {
-            return load(field3, at);
-        }
-        case 4: {
-            return load(field4, at);
-        }
-        default: {
-            return load(field5, at);
-        }
-    }
-}
-
 fn change(index: i32, at: vec2<i32>) -> f32 {
     let height = i32(textureDimensions(guess).y);
     var largest = 0.0;
@@ -132,20 +86,20 @@ fn stillness(at: vec2<i32>) -> vec2<f32> {
     return vec2<f32>(woven / f32(nearest), 1.0 - smoothstep(STILL_LOW, STILL_HIGH, motion));
 }
 
-fn local_error(index: i32, at: vec2<i32>, shift: vec2<f32>) -> f32 {
+fn local_error(plane: texture_2d<f32>, at: vec2<i32>, shift: vec2<f32>) -> f32 {
     let centre = vec2<f32>(at) + 0.5;
     var total = 0.0;
     for (var dx = -1; dx <= 1; dx++) {
         for (var dy = -1; dy <= 1; dy += 2) {
             let known = load(guess, at + vec2<i32>(dx, dy)).r;
-            let found = plane_sample(index, centre + vec2<f32>(f32(dx), f32(dy)) + shift);
+            let found = bilinear(plane, centre + vec2<f32>(f32(dx), f32(dy)) + shift).r;
             total += abs(known - found);
         }
     }
     return total / 6.0;
 }
 
-fn accumulate(index: i32, at: vec2<i32>) -> vec2<f32> {
+fn accumulate(plane: texture_2d<f32>, field: texture_2d<f32>, index: i32, at: vec2<i32>) -> vec2<f32> {
     let scale = params.v[0].y;
     let reference = params.v[2 + index];
     let centre = vec2<f32>(at) + 0.5;
@@ -158,7 +112,7 @@ fn accumulate(index: i32, at: vec2<i32>) -> vec2<f32> {
         let step = vec2<i32>(corner & 1, corner >> 1u);
         let share_x = select(1.0 - blend.x, blend.x, step.x == 1);
         let share_y = select(1.0 - blend.y, blend.y, step.y == 1);
-        let found = field_load(index, first + step);
+        let found = load(field, first + step);
         let shift = found.xy / scale;
         let real = realness(centre.y - 0.5 + shift.y, reference.x);
         if share_x * share_y * real * reference.z == 0.0 {
@@ -166,14 +120,37 @@ fn accumulate(index: i32, at: vec2<i32>) -> vec2<f32> {
         }
         if local < 0.0 {
             let central = vec2<i32>(floor(block + 0.5));
-            let middle = field_load(index, central).xy / scale;
-            local = local_error(index, at, middle) / params.v[0].w;
+            let middle = load(field, central).xy / scale;
+            local = local_error(plane, at, middle) / params.v[0].w;
         }
         let matched = found.z / params.v[0].z;
         let value = share_x * share_y * exp(-matched * matched - local * local) * real * reference.z;
-        sum += vec2<f32>(value * plane_sample(index, centre + shift), value);
+        sum += vec2<f32>(value * bilinear(plane, centre + shift).r, value);
     }
     return sum;
+}
+
+fn gathered(index: i32, at: vec2<i32>) -> vec2<f32> {
+    switch index {
+        case 0: {
+            return accumulate(plane0, field0, index, at);
+        }
+        case 1: {
+            return accumulate(plane1, field1, index, at);
+        }
+        case 2: {
+            return accumulate(plane2, field2, index, at);
+        }
+        case 3: {
+            return accumulate(plane3, field3, index, at);
+        }
+        case 4: {
+            return accumulate(plane4, field4, index, at);
+        }
+        default: {
+            return accumulate(plane5, field5, index, at);
+        }
+    }
 }
 
 @fragment
@@ -185,7 +162,7 @@ fn fuse(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     }
     var total = vec2<f32>(spatial * params.v[1].x, params.v[1].x);
     for (var index = 0; index < i32(params.v[1].y); index++) {
-        total += accumulate(index, at);
+        total += gathered(index, at);
     }
     let still = stillness(at);
     return truncated(vec4<f32>(mix(total.x / total.y, still.x, still.y), still.y, 0.0, 0.0));

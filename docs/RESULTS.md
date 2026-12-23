@@ -15,35 +15,53 @@ Measured on a MacBook Air M4 (macOS 27.3). Browser figures come from headless Br
 | Detail recovery, unsharpened | +0.35, +0.19, +0.36, +0.25 (dB) | Met |
 | Audio | Copied packets byte-identical | Met |
 | Rust faster than Swift on every Mac stage | See below | Not met |
-| Browser speed, 2x real time target | See below | Not met |
-| Memory while converting | 354 to 401 MB for one clip, under the 600 MB limit | Met |
+| Browser speed, 2x real time target | 2.2x on the Device panel clip, 1.7x on a noisy 9 Mbps clip | Not met on the noisy clip |
+| Memory while converting | Under 300 MB peak resident size in the bench, under the 600 MB limit | Met |
 
 ## Mac speed, Rust against Swift
 
-| Stage | Rust compared with Swift |
-|---|---|
-| Decode | 6.8x |
-| Filters | 1.03x to 1.06x |
-| Encode | 1.00x (both use VideoToolbox) |
-| Whole job | 1.02x to 1.04x |
+`temperline-quality` bench on a generated 30-second PAL interlaced clip, median of three runs, `TEMPERLINE_RUST_ENGINE` unset against `=1`:
 
-Rust uses more memory (354 to 401 MB against 210 to 238 MB). Frames return four calls late, and each output frame is copied twice. Because the whole-job gain is small, the default build still uses the Swift engine. `TEMPERLINE_RUST_ENGINE=1` selects Rust.
+| Stage | Swift | Rust | Rust compared with Swift |
+|---|---|---|---|
+| Decode | 1547 fps | 7529 fps | 4.9x |
+| Filters | 304 fps | 330 fps | 1.08x |
+| Filters with Remaster | 191 fps | 203 fps | 1.06x |
+| Encode | 479 fps | 481 fps | 1.00x (both use VideoToolbox) |
+| Whole job | 5.19 s | 4.80 s | 1.08x |
+| Whole job with Remaster | 8.14 s | 7.66 s | 1.06x |
 
-The Rust decoder alone runs at 1.4x to 1.9x Swift on one thread and 4x to 10x on eight.
+Encode cannot be meaningfully faster while both engines call the same hardware encoder, so the gate of faster on every stage is not met. Rust uses more memory: peak resident size for the job was 236 to 276 MB against 139 to 235 MB. Frames return several calls late, and each output frame is copied twice. Because the whole-job gain is small, the default build still uses the Swift engine. `TEMPERLINE_RUST_ENGINE=1` selects Rust.
+
+Two changes were made for speed:
+
+1. The parallel decoder uses at most 4 threads instead of 8. Peak footprint of `examples/convert` on a noisy 10 s clip went from 345 MB to 310 MB with no change in job time.
+2. The Rust copy of the Metal motion search skips repeated seeds and no longer recomputes the winning block, with identical decoded output. The Swift kernel was not changed.
 
 ## Browser speed
 
-Five-second PAL clip, frames written per second:
+WebGPU and WebGL 2, 720p output, Remaster on. Wall time runs from pressing Convert to the finished file. "Earlier" is the same page built from the previous engine, measured in the same session. The noisy clips are the `speed.mpg` recipe in `Tools/quality/fetch-media.sh`, cut to 5 and 10 seconds.
 
-| Path | Frames per second | Multiple of real time at 50p |
-|---|---|---|
-| WebGPU | about 32 | about 0.6x |
-| WebGL 2 | about 24 | about 0.5x |
-| CPU | about 1.6 | about 0.03x |
+| Path and clip | Earlier | Now | Frames per second now | Multiple of real time at 50p |
+|---|---|---|---|---|
+| WebGPU, noisy, 10 s | 15.3 s | 5.9 s | 84 | 1.7x |
+| WebGPU, noisy, 5 s | 7.6 s | 3.1 s | 81 | 1.6x |
+| WebGPU, `pal-10s.mpg`, 10 s | 9.5 s | 4.6 s | 108 | 2.2x |
+| WebGL 2, noisy, 5 s | 9.5 s | 6.5 s | 38 | 0.8x |
+| CPU, not re-measured | | | about 1.6 | about 0.03x |
+
+The decoded output matched the earlier build frame for frame in all of the WebGPU and WebGL 2 runs compared (noisy 5 s on both, `pal-10s.mpg` on WebGPU, noisy 10 s on WebGPU), and the audio packets matched.
+
+Where the time went and what changed:
+
+1. The engine waited for each frame's GPU readback before decoding the next. It now keeps 3 frames in flight. On `pal-10s.mpg` this alone took 9.7 s to 7.9 s. Going to 5 frames changed nothing, so the GPU is now the limit.
+2. The motion search and fusion shaders chose a texture inside their per-sample loops. They now choose it once outside, and the search skips candidates it has already measured. Natively on `wgpu` this is 16.8 to 14.5 ms per output frame; in the browser the gain is much larger (`pal-10s.mpg` 7.9 s to 4.6 s).
+
+On the noisy 10 s clip the engine worker spends about 0.6 s of the 5.9 s blocked on the video encoder. Reaching 100 fps there needs about 16% less time per frame, and most of the remaining GPU time is the motion search and fusion themselves.
 
 The browser encoded 8-bit HEVC on hardware and refused Main10, so the Main10 route has never produced a file. Pixels are read back to the CPU before `VideoFrame` is built.
 
-Natively, the Rust CPU backend reaches about 31 frames per second at 720p without Remaster and about 7 with it. The `wgpu` backend matches the reference but is about 3.6x slower than the Swift Metal path. It is used only in the browser.
+Natively, the Rust CPU backend reaches about 31 frames per second at 720p without Remaster and about 7 with it. The `wgpu` backend matches the reference. It was about 3.6x slower than the Swift Metal path before the changes above, and that ratio was not re-measured. It is used only in the browser.
 
 ## Resume and device benchmark
 
@@ -51,7 +69,7 @@ A conversion is checkpointed to OPFS every 10 seconds. A 40-second clip reloaded
 
 Resuming decodes from the start of the file up to the checkpoint without filtering those frames. An app update discards unfinished jobs. Shared files and 30-second samples cannot be resumed.
 
-The 10-second test in the Device panel ran at 50 to 52 frames per second, 1.0x real time. It is a different, shorter job than the five-second measurement above, so the two numbers are not comparable.
+The 10-second test in the Device panel ran at 50 to 52 frames per second before the changes above. It was not run again from the panel; the same file converted from the queue is the `pal-10s.mpg` row.
 
 ## PRD items marked VERIFY
 
@@ -90,6 +108,5 @@ The PRD keeps the Swift engine as the reference, so these need their own changes
 - A Vercel deployment, including `crossOriginIsolated` on a preview URL.
 - AC-3 playback in QuickTime, DaVinci Resolve and Premiere Pro.
 - A 30-minute sustained run.
-- Conversion on WebGL 2 or CPU in a browser since the checkpoint change.
+- Conversion on CPU in a browser since the checkpoint change.
 - A real share from another app, card removal or a full disk in the browser, two tabs at once, and real heat.
-- The new `engine` job on GitHub Actions. Its VideoToolbox tests require a hardware encoder, which a virtual runner may not have.

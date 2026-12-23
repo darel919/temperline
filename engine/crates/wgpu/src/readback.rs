@@ -58,6 +58,7 @@ pub struct WgpuPending {
     buffer: wgpu::Buffer,
     planes: [PlaneLayout; 2],
     submission: Option<wgpu::SubmissionIndex>,
+    mapped: Signal,
 }
 
 #[derive(Default)]
@@ -142,10 +143,16 @@ impl WgpuBackend {
         self.pack(0, luma, ten_bit, first, &buffer);
         self.pack(1, chroma, ten_bit, second, &buffer);
         let submission = self.submit();
+        let mapped = Signal::default();
+        let finished = mapped.clone();
+        buffer.map_async(wgpu::MapMode::Read, .., move |result| {
+            finished.finish(result.map_err(|_| EngineError::RenderFailed));
+        });
         Ok(WgpuPending {
             buffer,
             planes: [first, second],
             submission,
+            mapped,
         })
     }
 
@@ -157,14 +164,10 @@ impl WgpuBackend {
             buffer,
             planes,
             submission,
+            mapped,
         } = pending;
-        let signal = Signal::default();
-        let finished = signal.clone();
-        buffer.map_async(wgpu::MapMode::Read, .., move |result| {
-            finished.finish(result.map_err(|_| EngineError::RenderFailed));
-        });
-        settle(&self.gpu, submission, &signal).await?;
-        signal.await?;
+        settle(&self.gpu, submission, &mapped).await?;
+        mapped.await?;
         self.gpu.check()?;
         let stored = {
             let mapped = buffer

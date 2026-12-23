@@ -55,6 +55,7 @@ kernel void searchMotion(
     float2 predicted = float2(0);
     float2 best = float2(0);
     float bestError = blockError(block, reference, origin, best);
+    float matched = bestError;
     float settled = 0.006;
     if (parameters.mode != 0) {
         int2 limit = int2(seeds.get_width() - 1, seeds.get_height() - 1);
@@ -62,13 +63,19 @@ kernel void searchMotion(
         float scale = parameters.mode == 1 ? 2.0 : 1.0;
         const int2 offsets[5] = { int2(0, 0), int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1) };
         predicted = seeds.read(uint2(clamp(base, int2(0), limit))).xy * scale;
+        float2 tried[5];
         for (int index = 0; index < 5; index++) {
             float2 candidate = seeds.read(uint2(clamp(base + offsets[index], int2(0), limit))).xy * scale;
             if (parameters.mode == 1) { candidate = round(candidate); }
-            if (all(candidate == best)) { continue; }
-            float error = blockError(block, reference, origin, candidate) + parameters.penalty * length(candidate - predicted);
+            bool repeated = all(candidate == best);
+            for (int earlier = 0; earlier < index; earlier++) { repeated = repeated || all(candidate == tried[earlier]); }
+            tried[index] = candidate;
+            if (repeated) { continue; }
+            float raw = blockError(block, reference, origin, candidate);
+            float error = raw + parameters.penalty * length(candidate - predicted);
             if (error < bestError) {
                 bestError = error;
+                matched = raw;
                 best = candidate;
             }
         }
@@ -86,9 +93,11 @@ kernel void searchMotion(
                 float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
             float2 candidate = centre + ring[index] * step;
             if (all(candidate == behind)) { continue; }
-            float error = blockError(block, reference, origin, candidate) + parameters.penalty * length(candidate - predicted);
+            float raw = blockError(block, reference, origin, candidate);
+            float error = raw + parameters.penalty * length(candidate - predicted);
             if (error < bestError) {
                 bestError = error;
+                matched = raw;
                 best = candidate;
             }
         }
@@ -97,5 +106,5 @@ kernel void searchMotion(
             iteration = parameters.integerSteps - 1;
         }
     }
-    vectors.write(float4(best, blockError(block, reference, origin, best), 0), id);
+    vectors.write(float4(best, matched, 0), id);
 }

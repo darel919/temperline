@@ -15,7 +15,7 @@ use self::message::Output;
 use super::clock::Clock;
 use super::stream::ElementaryStream;
 
-const MAXIMUM_THREADS: usize = 8;
+const MAXIMUM_THREADS: usize = 4;
 
 pub struct ParallelVideoReader {
     order: Option<Receiver<Receiver<Output>>>,

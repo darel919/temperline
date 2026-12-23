@@ -18,6 +18,7 @@ use crate::{WgpuBackend, WgpuPending};
 
 const REFERENCES: usize = 6;
 const OBSERVATIONS: usize = 7;
+const PIPELINE_DEPTH: usize = 3;
 
 fn flag(value: bool) -> f32 {
     f32::from(u8::from(value))
@@ -62,6 +63,14 @@ impl FilterBackend for WgpuBackend {
         }
         self.gpu.check()?;
         Ok(self.texture((width, height), float_format(channels)))
+    }
+
+    fn pipeline_depth(&self) -> usize {
+        PIPELINE_DEPTH
+    }
+
+    fn submit(&mut self) {
+        WgpuBackend::submit(self);
     }
 
     fn upload(&mut self, plane: &Plane, target: &mut WgpuImage) {

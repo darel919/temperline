@@ -19,6 +19,8 @@ var<private> origin: vec2<f32>;
 var<private> predicted: vec2<f32>;
 var<private> best: vec2<f32>;
 var<private> least: f32;
+var<private> matched: f32;
+var<private> tried: array<vec2<f32>, 5>;
 var<private> slot: i32;
 
 struct Vectors {
@@ -26,23 +28,6 @@ struct Vectors {
     @location(1) second: vec4<f32>,
     @location(2) third: vec4<f32>,
     @location(3) fourth: vec4<f32>,
-}
-
-fn reference_at(at: vec2<f32>) -> f32 {
-    switch slot {
-        case 0: {
-            return textureSampleLevel(reference0, linear_clamp, at, 0.0).r;
-        }
-        case 1: {
-            return textureSampleLevel(reference1, linear_clamp, at, 0.0).r;
-        }
-        case 2: {
-            return textureSampleLevel(reference2, linear_clamp, at, 0.0).r;
-        }
-        default: {
-            return textureSampleLevel(reference3, linear_clamp, at, 0.0).r;
-        }
-    }
 }
 
 fn seed_at(at: vec2<i32>) -> vec2<f32> {
@@ -67,22 +52,41 @@ fn sample_offset(index: i32) -> vec2<f32> {
     return vec2<f32>(f32((index % 4) * 4 + 2 * (row & 1)), f32(row * 2));
 }
 
-fn block_error(vector: vec2<f32>) -> f32 {
+fn error_against(reference: texture_2d<f32>, vector: vec2<f32>) -> f32 {
     let size = vec2<f32>(textureDimensions(current));
     let base = (origin + vector + 0.5) / size;
     var sum = 0.0;
     for (var index = 0; index < 32; index++) {
         let at = base + sample_offset(index) / size;
-        sum += abs(values[index] - reference_at(at));
+        sum += abs(values[index] - textureSampleLevel(reference, linear_clamp, at, 0.0).r);
     }
     return sum / 32.0;
 }
 
+fn block_error(vector: vec2<f32>) -> f32 {
+    switch slot {
+        case 0: {
+            return error_against(reference0, vector);
+        }
+        case 1: {
+            return error_against(reference1, vector);
+        }
+        case 2: {
+            return error_against(reference2, vector);
+        }
+        default: {
+            return error_against(reference3, vector);
+        }
+    }
+}
+
 fn consider(candidate: vec2<f32>) {
     let away = length(candidate - predicted);
-    let error = block_error(candidate) + params.v[0].w * away;
+    let raw = block_error(candidate);
+    let error = raw + params.v[0].w * away;
     if error < least {
         least = error;
+        matched = raw;
         best = candidate;
     }
 }
@@ -99,7 +103,12 @@ fn seed(cell: vec2<i32>, mode: i32) {
         if mode == DESCEND {
             candidate = round(candidate);
         }
-        if any(candidate != best) {
+        var repeated = all(candidate == best);
+        for (var earlier = 0; earlier < index; earlier++) {
+            repeated = repeated || all(candidate == tried[earlier]);
+        }
+        tried[index] = candidate;
+        if !repeated {
             consider(candidate);
         }
     }
@@ -111,6 +120,7 @@ fn walk() {
     var ring = array<vec2<f32>, 4>(
         vec2<f32>(-1.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, -1.0), vec2<f32>(0.0, 1.0));
     var size = 1.0;
+    var behind = best;
     for (var iteration = 0; iteration < steps; iteration++) {
         if least <= SETTLED {
             break;
@@ -120,7 +130,14 @@ fn walk() {
         }
         let centre = best;
         for (var direction = 0; direction < 4; direction++) {
-            consider(centre + ring[direction] * size);
+            let candidate = centre + ring[direction] * size;
+            if any(candidate != behind) {
+                consider(candidate);
+            }
+        }
+        behind = centre;
+        if all(best == centre) && iteration < integer_steps - 1 {
+            iteration = integer_steps - 1;
         }
     }
 }
@@ -129,12 +146,13 @@ fn searched(cell: vec2<i32>) -> vec4<f32> {
     predicted = vec2<f32>(0.0);
     best = vec2<f32>(0.0);
     least = block_error(best);
+    matched = least;
     let mode = i32(params.v[0].x);
     if params.v[1].x > 0.5 && mode != COARSEST {
         seed(cell, mode);
     }
     walk();
-    return truncated(vec4<f32>(best, block_error(best), 0.0));
+    return truncated(vec4<f32>(best, matched, 0.0));
 }
 
 @fragment
