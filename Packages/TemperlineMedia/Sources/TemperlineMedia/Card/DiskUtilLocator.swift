@@ -39,7 +39,7 @@ public struct DiskUtilLocator: DiskLocating {
         return DiskTarget(
             wholeDiskIdentifier: wholeDisk,
             volumeDeviceIdentifier: volumeIdentifier,
-            volumeUUID: plist["VolumeUUID"] as? String,
+            volumeUUID: VolumeIdentity.usableUUID(plist["VolumeUUID"] as? String),
             volumeName: (plist["VolumeName"] as? String) ?? mount.lastPathComponent,
             totalSize: size,
             isInternal: (plist["Internal"] as? Bool) ?? true,

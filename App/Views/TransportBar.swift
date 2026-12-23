@@ -18,6 +18,8 @@ struct TransportBar: View {
             .disabled(model.previewLoadedURL == nil)
             .accessibilityLabel(model.isPlaying ? Text("Pause") : Text("Play"))
 
+            TrimControls()
+
             Slider(
                 value: Binding(
                     get: { scrubValue ?? model.playheadSeconds },
@@ -30,6 +32,12 @@ struct TransportBar: View {
                 }
             }
             .accessibilityLabel("Preview position")
+            .overlay(alignment: .bottom) {
+                if let entry = model.selectedEntry, entry.item.settings.trim != nil, entry.duration > 0 {
+                    TrimRangeBar(bounds: entry.trimBounds, duration: entry.duration)
+                        .offset(y: 3)
+                }
+            }
 
             Text(model.playheadText)
                 .font(.callout.monospacedDigit())

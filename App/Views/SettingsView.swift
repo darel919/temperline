@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import SwiftUI
+import TemperlineMedia
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -8,6 +9,15 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Cards") {
+                Picker(
+                    "Detect",
+                    selection: Binding(
+                        get: { model.cardDetectionScope },
+                        set: { model.setCardDetectionScope($0) })
+                ) {
+                    Text("Handycam cards only").tag(CardDetectionScope.handycam)
+                    Text("Any SD card with video").tag(CardDetectionScope.anyCard)
+                }
                 Toggle(
                     "Ask what to do when a card is inserted",
                     isOn: Binding(

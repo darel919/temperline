@@ -7,6 +7,10 @@ public struct AudioPacket: Sendable {
     public var time: Rational
     public var samples: Int
     public var info: AudioInfo
+
+    public var end: Rational {
+        time + Rational(Int64(samples), Int64(info.sampleRate))
+    }
 }
 
 public struct AudioReader {

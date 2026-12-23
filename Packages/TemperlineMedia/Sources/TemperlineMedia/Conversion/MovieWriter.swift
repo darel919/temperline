@@ -77,9 +77,8 @@ struct MovieWriter {
 
     var wantsAudio: Bool { audio?.isReadyForMoreMediaData ?? false }
 
-    func append(_ frame: RenderedFrame) throws {
-        let time = CMTime(
-            value: frame.presentationTime.numerator, timescale: CMTimeScale(frame.presentationTime.denominator))
+    func append(_ frame: RenderedFrame, at presentation: Rational) throws {
+        let time = CMTime(value: presentation.numerator, timescale: CMTimeScale(presentation.denominator))
         guard adaptor.append(frame.pixelBuffer, withPresentationTime: time) else { throw Self.failure(writer) }
     }
 

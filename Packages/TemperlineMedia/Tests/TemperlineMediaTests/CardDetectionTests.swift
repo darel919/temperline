@@ -25,6 +25,21 @@ struct CardDetectionTests {
         #expect(detector.detect(at: volume) == nil)
     }
 
+    @Test("Other removable cards with video are detected only when asked")
+    func detectsOtherCardsOnlyWhenAsked() throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let volume = try temp.write("OTHER_CAMERA/VIDEO/clip.MPG")
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let inspector = RemovableInspector()
+        let handycam = CardDetector(volumeInspector: inspector, probe: { _ in true })
+        let anyCard = CardDetector(scope: .anyCard, volumeInspector: inspector, probe: { _ in true })
+        #expect(handycam.detect(at: volume) == nil)
+        #expect(anyCard.detect(at: volume)?.recordingFolders.map(\.lastPathComponent) == ["VIDEO"])
+        try temp.write("OTHER_CAMERA/VIDEO_TS/VTS_01_1.VOB")
+        #expect(anyCard.detect(at: volume) == nil)
+    }
+
     @Test("AVCHD-only volumes are ignored silently")
     func ignoresAVCHDOnly() throws {
         let temp = try TempDirectory()
@@ -77,5 +92,13 @@ struct CardDetectionTests {
         #expect(inventory.otherFiles.count == 1)
         #expect(inventory.recordings[0].relativePath == "MP_ROOT/101PNV01/M2U00001.MPG")
         #expect(inventory.photos[0].relativePath == "DCIM/100MSDCF/DSC00001.JPG")
+    }
+}
+
+private struct RemovableInspector: VolumeInspecting {
+    func facts(for volume: URL) -> VolumeFacts? {
+        VolumeFacts(
+            identity: VolumeIdentity(uuid: "card", name: "OTHER"), mountPoint: volume,
+            isInternal: false, isRemovable: true, isEjectable: true, totalCapacity: nil)
     }
 }

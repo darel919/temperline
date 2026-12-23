@@ -16,6 +16,8 @@ struct ConversionPlan: Sendable {
     var expectedFrames: Int
     var duration: Rational
     var recordedAt: Date?
+    var window: TrimWindow
+    var audioEnd: Rational
     var fileType: AVFileType { .mp4 }
     var fileExtension: String { "mp4" }
 }
@@ -27,20 +29,22 @@ struct ConversionOutcome {
     var audioChannels: Int?
     var audioFinished = false
     let audioLimit: Rational
+    private let start: Rational
     private let framePeriod: Rational
     private let configuration: EngineConfiguration
     private let format: VideoFormat
 
     init(plan: ConversionPlan) {
         framePeriod = plan.configuration.scan == .progressive ? plan.framePeriod : plan.framePeriod * Rational(1, 2)
-        audioLimit = plan.duration + Rational(1, 10)
+        audioLimit = plan.audioEnd
+        start = plan.window.start
         configuration = plan.configuration
         format = plan.format
     }
 
     mutating func record(_ frame: RenderedFrame) {
         written += 1
-        end = max(end, frame.presentationTime + framePeriod)
+        end = max(end, frame.presentationTime - start + framePeriod)
     }
 
     var expectation: OutputExpectation {
@@ -71,9 +75,12 @@ extension ConversionJob {
         let configuration = EngineConfiguration(
             source: info.raster, output: output, scan: info.scan, tenBit: request.settings.format == .hevc,
             detail: request.settings.detail)
-        let duration = files.reduce(Rational.zero) { $0 + $1.info.duration }
+        let total = files.reduce(Rational.zero) { $0 + $1.info.duration }
         let framePeriod = Rational(info.frameRate.denominator, info.frameRate.numerator)
         let perFrame: Int64 = info.scan == .progressive ? 1 : 2
+        let outputPeriod = framePeriod * Rational(1, perFrame)
+        let window = TrimWindow(request.clip.trim, total: total, period: outputPeriod)
+        let duration = (window.end ?? total) - window.start
         let count = duration * info.frameRate
         let modified = try? first.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         let recorded = RecordingDateResolver.resolve(inStream: request.recordedAt, sourceModified: modified)
@@ -82,6 +89,7 @@ extension ConversionJob {
             colour: ColourTableSource(plan: analysis.colour, manual: request.clip.manualAdjustment),
             noise: 0.008, framePeriod: framePeriod,
             expectedFrames: Int(count.numerator / count.denominator * perFrame), duration: duration,
-            recordedAt: recorded?.date)
+            recordedAt: recorded?.date, window: window,
+            audioEnd: window.end ?? total + Rational(1, 10))
     }
 }

@@ -161,7 +161,7 @@ struct QueueRow: View {
     private var partsText: String {
         guard entry.duration > 0 else { return "" }
         let count = entry.item.parts.count + 1
-        let duration = Formatters.duration(entry.duration)
+        let duration = Formatters.duration(entry.outputDuration)
         return count == 1
             ? duration
             : String(format: String(localized: "%lld parts · %@"), Int64(count), duration)

@@ -795,6 +795,70 @@
         }
       }
     },
+    "Any SD card with video" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any SD card with video"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semua kartu SD berisi video"
+          }
+        }
+      }
+    },
+    "Card found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Card found"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartu ditemukan"
+          }
+        }
+      }
+    },
+    "Detect" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detect"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deteksi"
+          }
+        }
+      }
+    },
+    "Handycam cards only" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handycam cards only"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hanya kartu Handycam"
+          }
+        }
+      }
+    },
     "Ask what to do when a card is inserted" : {
       "localizations" : {
         "en" : {
@@ -4317,6 +4381,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keluar dari Temperline lalu buka lagi untuk menyelesaikan."
+          }
+        }
+      }
+    },
+    "Mark In" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark In"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tandai Awal"
+          }
+        }
+      }
+    },
+    "Mark Out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark Out"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tandai Akhir"
+          }
+        }
+      }
+    },
+    "Mark in (I)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark in (I)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tandai awal (I)"
+          }
+        }
+      }
+    },
+    "Mark out (O)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark out (O)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tandai akhir (O)"
+          }
+        }
+      }
+    },
+    "Clear Trim" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Trim"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus Potongan"
+          }
+        }
+      }
+    },
+    "Clear trim" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear trim"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hapus potongan"
+          }
+        }
+      }
+    },
+    "About Auto Colour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About Auto Colour"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentang Warna Otomatis"
+          }
+        }
+      }
+    },
+    "This clip" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This clip"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klip ini"
+          }
+        }
+      }
+    },
+    "Auto Colour looks at each shot and gives it one steady correction: it removes colour casts, sets black and white levels, and lifts dull contrast and colour, while protecting faces and scenes such as sunsets." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Colour looks at each shot and gives it one steady correction: it removes colour casts, sets black and white levels, and lifts dull contrast and colour, while protecting faces and scenes such as sunsets."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warna Otomatis memeriksa setiap adegan dan memberinya satu koreksi yang tetap: menghilangkan rona warna, mengatur tingkat hitam dan putih, serta menguatkan kontras dan warna yang pudar, sambil melindungi wajah dan pemandangan seperti matahari terbenam."
           }
         }
       }

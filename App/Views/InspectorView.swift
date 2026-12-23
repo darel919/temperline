@@ -82,13 +82,10 @@ struct InspectorView: View {
 
     private func colourSection(_ entry: QueueEntry) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("Auto Colour", isOn: setting(\.autoColour))
-                .accessibilityLabel("Auto Colour")
-            if let reason = model.reasonText(for: entry) {
-                Text(reason)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Toggle("Auto Colour", isOn: setting(\.autoColour))
+                    .accessibilityLabel("Auto Colour")
+                AutoColourInfo(clipSummary: model.reasonText(for: entry))
             }
             SettingSlider(
                 title: String(localized: "Amount"), value: entry.item.settings.amount,

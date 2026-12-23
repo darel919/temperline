@@ -125,7 +125,7 @@ extension AppModel {
         let base = location(for: id).outputBase ?? destination
         let volume = VolumeIdentity(volumeURL: base)?.name ?? base.lastPathComponent
         let available = DiskSpace.available(at: base) ?? 0
-        let needed = Int64((entry(id)?.duration ?? 0) * estimatedVideoBitrate / 8)
+        let needed = Int64((entry(id)?.outputDuration ?? 0) * estimatedVideoBitrate / 8)
         let freeUp = max(needed - available, 0)
         return String(
             format: String(localized: "There isn't enough space on %@. Free up %@, then resume."),

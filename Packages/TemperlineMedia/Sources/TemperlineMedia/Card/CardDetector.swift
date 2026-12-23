@@ -13,23 +13,44 @@ public struct Card: Sendable, Hashable, Codable {
     }
 }
 
+public enum CardDetectionScope: String, Sendable, Codable, CaseIterable {
+    case handycam
+    case anyCard
+}
+
 public struct CardDetector: Sendable {
     public typealias VideoProbe = @Sendable (URL) -> Bool
 
     public let probe: VideoProbe
 
-    public init(probe: @escaping VideoProbe) {
+    private let scope: CardDetectionScope
+    private let volumeInspector: any VolumeInspecting
+
+    public init(
+        scope: CardDetectionScope = .handycam,
+        volumeInspector: any VolumeInspecting = FileSystemVolumeInspector(),
+        probe: @escaping VideoProbe
+    ) {
+        self.scope = scope
+        self.volumeInspector = volumeInspector
         self.probe = probe
     }
 
     public func detect(at volumeURL: URL) -> Card? {
-        let folders = recordingFolders(on: volumeURL)
-        guard !folders.isEmpty else { return nil }
-        let recordings = folders.flatMap(mpegFiles(in:)).sorted { $0.path < $1.path }
-        guard !recordings.isEmpty else { return nil }
+        guard let facts = volumeInspector.facts(for: volumeURL) else { return nil }
+        let recordings: [URL]
+        let folders: [URL]
+        switch scope {
+        case .handycam:
+            folders = recordingFolders(on: volumeURL)
+            recordings = folders.flatMap(mpegFiles(in:)).sorted { $0.path < $1.path }
+        case .anyCard:
+            guard facts.isRemovable, !isVideoDisc(volumeURL) else { return nil }
+            recordings = videoFiles(on: volumeURL)
+            folders = Set(recordings.map { $0.deletingLastPathComponent() }).sorted { $0.path < $1.path }
+        }
         guard sampleFiles(from: recordings).contains(where: probe) else { return nil }
-        guard let identity = VolumeIdentity(volumeURL: volumeURL) else { return nil }
-        return Card(volumeURL: volumeURL, identity: identity, recordingFolders: folders)
+        return Card(volumeURL: volumeURL, identity: facts.identity, recordingFolders: folders)
     }
 
     public func detect(in volumeURLs: [URL]) -> [Card] {
@@ -89,6 +110,15 @@ public struct CardDetector: Sendable {
             )
         else { return [] }
         return entries.filter { $0.pathExtension.lowercased() == "mpg" }
+    }
+
+    private func isVideoDisc(_ volumeURL: URL) -> Bool {
+        FileManager.default.fileExists(atPath: volumeURL.appending(path: "VIDEO_TS").path)
+    }
+
+    private func videoFiles(on volumeURL: URL) -> [URL] {
+        let inventory = try? CardInventoryScanner().scan(volumeAt: volumeURL)
+        return inventory?.recordings.map(\.url) ?? []
     }
 
     private func sampleFiles(from recordings: [URL]) -> [URL] {

@@ -46,6 +46,14 @@ struct QueueEntry: Identifiable {
 
     var info: ClipInfo? { analysis?.info }
 
+    var trimBounds: ClosedRange<Double> {
+        (item.settings.trim ?? TrimRange()).bounds(duration: duration)
+    }
+
+    var outputDuration: Double {
+        trimBounds.upperBound - trimBounds.lowerBound
+    }
+
     var status: QueueItemStatus {
         get { item.status }
         set { item.status = newValue }

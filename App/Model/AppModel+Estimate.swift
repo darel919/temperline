@@ -20,7 +20,7 @@ extension AppModel {
     }
 
     var estimatedBytes: Int64 {
-        Int64(convertibleEntries.reduce(0.0) { $0 + $1.duration } * estimatedVideoBitrate / 8)
+        Int64(convertibleEntries.reduce(0.0) { $0 + $1.outputDuration } * estimatedVideoBitrate / 8)
     }
 
     func outputRate(for entry: QueueEntry) -> Double {
@@ -29,7 +29,7 @@ extension AppModel {
     }
 
     var estimatedFrames: Double {
-        convertibleEntries.reduce(0.0) { $0 + $1.duration * outputRate(for: $1) }
+        convertibleEntries.reduce(0.0) { $0 + $1.outputDuration * outputRate(for: $1) }
     }
 
     var estimatedSeconds: Double {

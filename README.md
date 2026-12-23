@@ -13,8 +13,6 @@ This is an early build. It has been run with generated clips and public test cli
 - Speed is about 5 times real time on an M4 MacBook Air. The target is 6.
 - Picture and colour have not been judged by eye on real footage.
 
-[DECISIONS.md](DECISIONS.md) lists everything that is untested or differs from [PRD.md](PRD.md).
-
 ![Main window with the before and after preview](docs/screenshots/main-window/dark.png)
 
 Generated test pattern, not camera footage.
@@ -34,6 +32,14 @@ open build/Build/Products/Release/Temperline.app
 ```
 
 The build is signed ad hoc and not notarised.
+
+## Card detection
+
+By default Temperline reacts only to Handycam cards (`MP_ROOT/###PNV##`). Settings, Cards, Detect can widen this to any removable card that holds SD MPEG video in any folder.
+
+## Trimming
+
+Select a clip, move to the first frame you want and press I, then move to the last one and press O. Only that range is converted, with the matching audio. The original file is not changed. ⌘I opens the import dialog.
 
 ## Releases and updates
 

@@ -38,6 +38,11 @@ public enum QueueItemStatus: Codable, Sendable, Equatable, Hashable {
         return false
     }
 
+    public var isPausedForCardRemoval: Bool {
+        if case .paused(.cardRemoved) = self { return true }
+        return false
+    }
+
     public var isInterrupted: Bool {
         switch self {
         case .running, .paused: return true

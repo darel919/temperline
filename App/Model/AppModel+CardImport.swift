@@ -13,6 +13,19 @@ extension AppModel {
         watcher.onUnmount = { [weak self] url in self?.volumeUnmounted(url) }
         watcher.start()
         cardWatcher = watcher
+        scanConnectedCards()
+    }
+
+    var cardDetectionScope: CardDetectionScope {
+        preferences.cardDetection ?? .handycam
+    }
+
+    func setCardDetectionScope(_ scope: CardDetectionScope) {
+        updatePreferences { $0.cardDetection = scope }
+        scanConnectedCards()
+    }
+
+    private func scanConnectedCards() {
         Task { [weak self] in
             guard let self else { return }
             let detector = self.cardDetector()
@@ -24,19 +37,28 @@ extension AppModel {
         }
     }
 
-    func cardDetector() -> CardDetector {
-        CardDetector { url in
+    func cardDetector(scope: CardDetectionScope? = nil) -> CardDetector {
+        CardDetector(scope: scope ?? cardDetectionScope) { url in
             guard let file = try? MediaFile(url: url) else { return false }
             return Raster.supported.contains(file.info.raster)
         }
     }
 
+    private func mountedCard(at url: URL) async -> Card? {
+        let preferred = cardDetector()
+        let widest = cardDetector(scope: .anyCard)
+        if let card = await Task.detached(priority: .utility, operation: { preferred.detect(at: url) }).value {
+            return card
+        }
+        guard entries.contains(where: { $0.status.isPausedForCardRemoval }) else { return nil }
+        let card = await Task.detached(priority: .utility) { widest.detect(at: url) }.value
+        return card.flatMap { hasPausedCardWork($0) ? $0 : nil }
+    }
+
     func volumeMounted(_ url: URL) {
-        let detector = cardDetector()
         Task { [weak self] in
             guard let self else { return }
-            let card = await Task.detached(priority: .utility) { detector.detect(at: url) }.value
-            guard let card else {
+            guard let card = await self.mountedCard(at: url) else {
                 self.resumePausedOutput()
                 return
             }
@@ -63,8 +85,7 @@ extension AppModel {
 
     private func hasPausedCardWork(_ card: Card) -> Bool {
         entries.contains { entry in
-            guard case .paused(.cardRemoved) = entry.status else { return false }
-            return location(for: entry.id).cardUUID == card.identity.uuid
+            entry.status.isPausedForCardRemoval && location(for: entry.id).cardUUID == card.identity.uuid
         }
     }
 

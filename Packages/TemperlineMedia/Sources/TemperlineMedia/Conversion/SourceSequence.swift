@@ -53,8 +53,7 @@ struct AudioSequence {
         while true {
             if var packet = try reader.next() {
                 packet.time = packet.time + offset
-                let end = packet.time + Rational(Int64(packet.samples), Int64(packet.info.sampleRate))
-                if end > offset && end > .zero { return packet }
+                if packet.end > offset && packet.end > .zero { return packet }
                 continue
             }
             guard index + 1 < files.count else { return nil }

@@ -30,6 +30,7 @@ struct Preferences: Codable, Equatable {
     var cardCopyFirst = true
     var cardLocationPath: String?
     var askOnCardInsert = true
+    var cardDetection: CardDetectionScope?
 }
 
 enum PreferencesStore {

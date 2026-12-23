@@ -22,6 +22,7 @@ public struct ClipSettings: Codable, Sendable, Equatable, Hashable {
     public var contrast: Double
     public var warmth: Double
     public var colour: Double
+    public var trim: TrimRange?
 
     public init(
         fieldOrder: FieldOrder = .automatic,

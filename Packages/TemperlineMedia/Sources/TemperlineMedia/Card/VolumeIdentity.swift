@@ -10,6 +10,16 @@ public struct VolumeIdentity: Sendable, Hashable, Codable {
         self.name = name
     }
 
+    public init(reportedUUID: String?, name: String, capacity: Int64?, created: Date?) {
+        let fallback = "no-uuid|\(capacity ?? 0)|\(created?.timeIntervalSince1970 ?? 0)"
+        self.init(uuid: Self.usableUUID(reportedUUID) ?? fallback, name: name)
+    }
+
+    static func usableUUID(_ reported: String?) -> String? {
+        guard let reported, reported.contains(where: { $0 != "0" && $0 != "-" }) else { return nil }
+        return reported
+    }
+
     public init?(volumeURL: URL) {
         guard let facts = FileSystemVolumeInspector().facts(for: volumeURL) else { return nil }
         self = facts.identity
@@ -60,18 +70,27 @@ public struct FileSystemVolumeInspector: VolumeInspecting {
             .volumeIsInternalKey, .volumeIsRemovableKey, .volumeIsEjectableKey,
             .volumeTotalCapacityKey,
         ]
-        guard
-            let values = try? volume.resourceValues(forKeys: keys),
-            let uuid = values.volumeUUIDString
-        else { return nil }
+        var volume = volume
+        volume.removeAllCachedResourceValues()
+        guard let values = try? volume.resourceValues(forKeys: keys) else { return nil }
+        let capacity = values.volumeTotalCapacity.map(Int64.init)
         let name = values.volumeLocalizedName ?? values.volumeName ?? volume.lastPathComponent
         return VolumeFacts(
-            identity: VolumeIdentity(uuid: uuid, name: name),
+            identity: VolumeIdentity(
+                reportedUUID: values.volumeUUIDString, name: name, capacity: capacity,
+                created: creationDate(on: volume)),
             mountPoint: volume,
             isInternal: values.volumeIsInternal ?? true,
             isRemovable: values.volumeIsRemovable ?? false,
             isEjectable: values.volumeIsEjectable ?? false,
-            totalCapacity: values.volumeTotalCapacity.map(Int64.init)
+            totalCapacity: capacity
         )
+    }
+
+    private func creationDate(on volume: URL) -> Date? {
+        let recordings = volume.appending(path: "MP_ROOT", directoryHint: .isDirectory)
+        return [recordings, volume].lazy
+            .compactMap { try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate }
+            .first
     }
 }

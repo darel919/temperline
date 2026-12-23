@@ -14,7 +14,7 @@ struct CardImportSheet: View {
                 Image(systemName: "sdcard")
                     .font(.title2)
                     .accessibilityHidden(true)
-                Text("Handycam card found")
+                Text(model.cardDetectionScope == .handycam ? "Handycam card found" : "Card found")
                     .font(.title2)
             }
             HStack(spacing: 8) {

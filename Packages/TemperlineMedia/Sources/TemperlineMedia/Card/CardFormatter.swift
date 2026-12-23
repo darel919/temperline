@@ -33,6 +33,7 @@ public struct CardFormatter: Sendable {
         try checkNothingNew(current: current, imported: request.importedInventory)
         let target = try locateDisk(for: request.card)
         try checkLocatedDisk(target, request: request)
+        try checkIdentity(request: request, facts: facts(for: request.card.volumeURL))
         try await eraser.erase(target, format: request.format)
         return target
     }

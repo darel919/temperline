@@ -80,6 +80,25 @@ struct ConversionTests {
         #expect(result.frames == 150)
     }
 
+    @Test func trimmedClipKeepsOnlyTheMarkedRangeWithMatchingAudio() async throws {
+        let directory = try scratch()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try clip(in: directory, name: "trim")
+        var settings = ClipSettings.default
+        settings.trim = TrimRange(start: 1, end: 2)
+        let result = try await ConversionJob(context: try MetalContext()).run(
+            ConversionRequest(sources: [source], outputDirectory: directory.appending(path: "out"), clip: settings))
+        #expect(result.frames == 50)
+        let asset = AVURLAsset(url: result.output)
+        #expect(abs(try await asset.load(.duration).seconds - 1) < 0.05)
+        let audio = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let heard = try await audio.load(.timeRange)
+        #expect(heard.start == .zero)
+        #expect(abs(heard.duration.seconds - 1) < 0.001)
+        let kept = try packets(result.output, in: directory)
+        #expect(try packets(source, in: directory).range(of: kept) != nil)
+    }
+
     @Test func cancellationLeavesNoFileBehind() async throws {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }

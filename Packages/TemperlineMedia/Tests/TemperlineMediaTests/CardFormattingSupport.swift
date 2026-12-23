@@ -14,10 +14,19 @@ func facts(_ url: URL, uuid: String, isInternal: Bool) -> VolumeFacts {
     )
 }
 
-private struct FakeVolumeInspector: VolumeInspecting {
-    let factsByPath: [String: VolumeFacts]
+private final class FakeVolumeInspector: VolumeInspecting {
+    private let storage: Mutex<[String: VolumeFacts]>
+
+    init(factsByPath: [String: VolumeFacts]) {
+        storage = Mutex(factsByPath)
+    }
+
+    func replace(_ facts: VolumeFacts, at url: URL) {
+        storage.withLock { $0[url.standardizedFileURL.path] = facts }
+    }
 
     func facts(for volume: URL) -> VolumeFacts? {
+        let factsByPath = storage.withLock { $0 }
         var candidate = volume.standardizedFileURL
         while true {
             if let facts = factsByPath[candidate.path] { return facts }
@@ -51,8 +60,12 @@ final class FakeEraser: DiskEraser, Sendable {
 
 private struct FakeInventoryScanner: CardInventoryScanning {
     let inventory: CardInventory
+    let onScan: @Sendable () -> Void
 
-    func scan(card: Card) throws -> CardInventory { inventory }
+    func scan(card: Card) throws -> CardInventory {
+        onScan()
+        return inventory
+    }
 }
 
 private struct FakeVerifier: CopyVerifying {
@@ -84,6 +97,7 @@ struct Fixture {
     var failedCount = 0
     var skippedCount = 0
     var importedIdentity: VolumeIdentity?
+    var factsSwappedInDuringScan: VolumeFacts?
 
     init() throws {
         temp = try TempDirectory()
@@ -167,11 +181,15 @@ struct Fixture {
                 backup.standardizedFileURL.path: backupFacts,
             ]
         )
+        let swapped = factsSwappedInDuringScan
+        let card = cardURL
         let formatter = CardFormatter(
             eraser: eraser,
             diskLocator: FakeLocator(targets: locatorTargets),
             volumeInspector: inspector,
-            inventoryScanner: FakeInventoryScanner(inventory: inventory),
+            inventoryScanner: FakeInventoryScanner(inventory: inventory) {
+                if let swapped { inspector.replace(swapped, at: card) }
+            },
             copyVerifier: FakeVerifier(valid: validCopyPaths, rewritten: rewrittenOriginals)
         )
         return (formatter, eraser)

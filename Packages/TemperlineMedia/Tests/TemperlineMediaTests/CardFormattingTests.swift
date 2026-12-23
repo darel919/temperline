@@ -101,6 +101,22 @@ struct CardFormattingTests {
         #expect(eraser.erased.isEmpty)
     }
 
+    @Test("Formatting is refused when a card without a UUID is swapped during the check")
+    func refusesCardSwappedDuringCheck() async throws {
+        var fixture = try Fixture()
+        defer { fixture.temp.cleanup() }
+        fixture.locatorTargets[fixture.cardURL.standardizedFileURL.path] = DiskTarget(
+            wholeDiskIdentifier: "disk9", volumeDeviceIdentifier: "disk9s1", volumeUUID: nil,
+            volumeName: "NO NAME", totalSize: 8_000_000_000, isInternal: false,
+            isRemovable: true, isEjectable: true)
+        fixture.factsSwappedInDuringScan = facts(fixture.cardURL, uuid: "swapped", isInternal: false)
+        let (formatter, eraser) = fixture.formatter()
+        await #expect(throws: CardFormatRefusal.cardChanged) {
+            try await formatter.format(fixture.request())
+        }
+        #expect(eraser.erased.isEmpty)
+    }
+
     @Test("Formatting is refused when an original has no verified copy")
     func refusesMissingOriginal() async throws {
         var fixture = try Fixture()

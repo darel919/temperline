@@ -10,6 +10,8 @@ final class KeyboardShortcutMonitor {
     var onStep: ((Int) -> Void)?
     var onRemove: (() -> Void)?
     var onDivider: ((Double) -> Void)?
+    var onMarkIn: (() -> Void)?
+    var onMarkOut: (() -> Void)?
 
     func start() {
         guard monitor == nil else { return }
@@ -44,6 +46,16 @@ final class KeyboardShortcutMonitor {
             return false
         }
         guard !(event.window?.firstResponder is NSTextView) else { return false }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "i":
+            onMarkIn?()
+            return true
+        case "o":
+            onMarkOut?()
+            return true
+        default:
+            break
+        }
         switch event.keyCode {
         case 49:
             onSpace?()

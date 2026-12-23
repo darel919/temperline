@@ -19,7 +19,7 @@ struct TemperlineCommands: Commands {
             Button("Add Files…") {
                 model.presentAddFiles()
             }
-            .keyboardShortcut("o")
+            .keyboardShortcut("i")
             Button("Import Folder…") {
                 model.presentImportFolder()
             }

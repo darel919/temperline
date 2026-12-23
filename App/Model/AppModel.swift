@@ -165,6 +165,8 @@ final class AppModel {
         monitor.onStep = { [weak self] frames in self?.stepPreview(by: frames) }
         monitor.onRemove = { [weak self] in self?.removeSelected() }
         monitor.onDivider = { [weak self] delta in self?.adjustDivider(by: delta) }
+        monitor.onMarkIn = { [weak self] in self?.markIn() }
+        monitor.onMarkOut = { [weak self] in self?.markOut() }
         monitor.start()
         keyboardMonitor = monitor
     }

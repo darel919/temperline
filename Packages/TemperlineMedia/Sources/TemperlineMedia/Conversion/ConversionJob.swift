@@ -11,6 +11,7 @@ public struct ConversionJob: Sendable {
     private let gate: PauseGate
     private static let framesInFlight = 3
     private static let previewInterval: TimeInterval = 0.1
+    private static let trimMargin = Rational(1, 2)
 
     public init(context: MetalContext, gate: PauseGate = PauseGate()) {
         self.context = context
@@ -76,24 +77,33 @@ public struct ConversionJob: Sendable {
             await gate.checkpoint()
             try Task.checkCancellation()
             while !draining && pending.count < Self.framesInFlight {
-                if let frame = try video.next() {
-                    if frame.repeatFirstField { throw ConversionError.unsupportedFilmCadence }
-                    outcome.damaged = outcome.damaged || frame.isDamaged
-                    pending += try engine.process(frame, framePeriod: plan.framePeriod)
+                try Task.checkCancellation()
+                let rendered: [RenderedFrame]
+                if let frame = try video.next(), !plan.window.isPast(frame.presentationTime, by: Self.trimMargin) {
+                    if plan.window.isBefore(frame.presentationTime, by: Self.trimMargin) { continue }
+                    if plan.window.contains(frame.presentationTime) {
+                        if frame.repeatFirstField { throw ConversionError.unsupportedFilmCadence }
+                        outcome.damaged = outcome.damaged || frame.isDamaged
+                    }
+                    rendered = try engine.process(frame, framePeriod: plan.framePeriod)
                 } else {
-                    pending += try engine.finish()
+                    rendered = try engine.finish()
                     draining = true
                 }
+                pending += rendered.filter { plan.window.contains($0.presentationTime) }
             }
             guard !pending.isEmpty else { break }
             let frame = pending.removeFirst()
             try frame.wait()
-            try feedAudio(&audio, writer: writer, upTo: frame.presentationTime + Rational(1), outcome: &outcome)
+            try feedAudio(
+                &audio, writer: writer, from: plan.window.start, upTo: frame.presentationTime + Rational(1),
+                outcome: &outcome)
             while !writer.wantsVideo {
-                try feedAudio(&audio, writer: writer, upTo: outcome.audioLimit, outcome: &outcome)
+                try feedAudio(&audio, writer: writer, from: plan.window.start, upTo: outcome.audioLimit,
+                    outcome: &outcome)
                 try await Task.sleep(for: .milliseconds(2))
             }
-            try writer.append(frame)
+            try writer.append(frame, at: frame.presentationTime - plan.window.start)
             outcome.record(frame)
             var preview: RenderedFrame?
             if Date.now.timeIntervalSince(lastPreview) >= Self.previewInterval {
@@ -105,7 +115,8 @@ public struct ConversionJob: Sendable {
         writer.finishVideo()
         while !outcome.audioFinished {
             try Task.checkCancellation()
-            try feedAudio(&audio, writer: writer, upTo: outcome.audioLimit, outcome: &outcome)
+            try feedAudio(&audio, writer: writer, from: plan.window.start, upTo: outcome.audioLimit,
+                    outcome: &outcome)
             try await Task.sleep(for: .milliseconds(2))
         }
         try await writer.finish(at: outcome.end)
@@ -113,7 +124,8 @@ public struct ConversionJob: Sendable {
     }
 
     private func feedAudio(
-        _ audio: inout AudioSequence, writer: MovieWriter, upTo limit: Rational, outcome: inout ConversionOutcome
+        _ audio: inout AudioSequence, writer: MovieWriter, from start: Rational, upTo limit: Rational,
+        outcome: inout ConversionOutcome
     ) throws {
         while !outcome.audioFinished {
             guard let packet = try audio.peek(), packet.time < outcome.audioLimit else {
@@ -121,8 +133,14 @@ public struct ConversionJob: Sendable {
                 outcome.audioFinished = true
                 return
             }
+            if start > .zero, packet.end <= start {
+                audio.pop()
+                continue
+            }
             guard packet.time < limit, writer.wantsAudio else { return }
-            try writer.append(packet)
+            var shifted = packet
+            shifted.time = packet.time - start
+            try writer.append(shifted)
             outcome.audioChannels = packet.info.channels
             audio.pop()
         }
