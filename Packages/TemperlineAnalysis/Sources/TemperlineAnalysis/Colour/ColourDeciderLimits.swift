@@ -33,6 +33,22 @@ enum Protection: Equatable {
         }
     }
 
+    var allowsCastCorrection: Bool {
+        switch self {
+        case .uniformScene, .monochrome, .nightShot: false
+        case .none, .warmScene, .night, .unsure: true
+        }
+    }
+
+    func drift(_ delta: SIMD2<Float>) -> SIMD2<Float> {
+        switch self {
+        case .warmScene: ColourDecider.greenOnly(delta)
+        case .unsure: delta * 0.5
+        case .none, .night: delta
+        case .uniformScene, .monochrome, .nightShot: .zero
+        }
+    }
+
     init(scene: SceneKind) {
         switch scene {
         case .sunset, .candlelight, .stage, .neon, .fireworks:
@@ -62,7 +78,9 @@ extension ColourDecider {
             applyWarmScene(&values)
         case .night:
             applyNight(&values)
-        case .uniformScene, .monochrome:
+        case .uniformScene:
+            removeTints(&values)
+        case .monochrome:
             applyNoColour(&values)
         case .nightShot:
             applyNightShot(&values)
@@ -70,7 +88,7 @@ extension ColourDecider {
             applyUnsure(&values)
         }
         if statistics.faceCount > 0 {
-            values.colour = 1 + (values.colour - 1) / 3
+            values.colour = 1 + (values.colour - 1) * 0.9
         }
     }
 
@@ -87,13 +105,17 @@ extension ColourDecider {
     static func applyNight(_ values: inout ColourValues) {
         values.gamma = 1 + (values.gamma - 1) * 0.25
         values.white = 0
-        values.colour = 1 + (values.colour - 1) * 0.25
+        values.colour = 1 + (values.colour - 1) * 0.5
     }
 
-    static func applyNoColour(_ values: inout ColourValues) {
+    static func removeTints(_ values: inout ColourValues) {
         values.shadowTint = .zero
         values.midTint = .zero
         values.highlightTint = .zero
+    }
+
+    static func applyNoColour(_ values: inout ColourValues) {
+        removeTints(&values)
         values.colour = 1
     }
 

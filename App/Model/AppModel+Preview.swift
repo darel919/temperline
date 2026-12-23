@@ -50,7 +50,31 @@ extension AppModel {
                     self?.histogram = processed
                     self?.histogramOriginal = original
                 }
+            },
+            onStabilising: { [weak self] busy in
+                Task { @MainActor in self?.previewStabilising = busy }
+            },
+            onFailure: { [weak self] error in
+                Task { @MainActor in self?.present(error) }
+            },
+            onEnded: { [weak self] in
+                Task { @MainActor in await self?.playbackEnded() }
             })
+        loadPreviewForSelection()
+    }
+
+    var fullQualityPreview: Bool {
+        get { preferences.fullQualityPreview ?? false }
+        set {
+            updatePreferences { $0.fullQualityPreview = newValue }
+            loadPreviewForSelection()
+        }
+    }
+
+    func selectionChanged() {
+        let selected = selectedEntry?.id
+        previewedID = selected
+        Task { await analysisGate.prefer(selected) }
         loadPreviewForSelection()
     }
 
@@ -75,7 +99,8 @@ extension AppModel {
         let source = PreviewSource(
             url: entry.url, info: info, colour: analysis.colour,
             manual: entry.item.settings.manualAdjustment, size: outputSettings.size,
-            detail: outputSettings.detail)
+            detail: outputSettings.detail, stabilisation: entry.item.settings.stabilisation,
+            remaster: entry.item.settings.remaster, fullQuality: fullQualityPreview)
         do {
             if previewLoadedURL == entry.url {
                 try await preview.update(source)
@@ -107,6 +132,14 @@ extension AppModel {
             }
             startPlayheadUpdates()
         }
+    }
+
+    private func playbackEnded() async {
+        guard let preview else { return }
+        isPlaying = false
+        playheadTask?.cancel()
+        playheadSeconds = await preview.currentTime.seconds
+        await batch?.setPreview(.paused)
     }
 
     private func startPlayheadUpdates() {

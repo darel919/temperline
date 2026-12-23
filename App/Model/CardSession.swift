@@ -87,7 +87,10 @@ struct CardSheetState: Equatable {
     var alreadyImported = 0
     var spaceNeeded: Int64 = 0
     var availableSpace: Int64?
+    var scan = UUID()
     var scanning = false
+    var recordingsRead = 0
+    var recordingsToRead = 0
     var scanFailed = false
     var nameReady = false
     var spaceWarning: String?

@@ -1307,22 +1307,6 @@
         }
       }
     },
-    "Convert (%lld)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Convert (%lld)"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konversi (%lld)"
-          }
-        }
-      }
-    },
     "Convert straight from the card" : {
       "localizations" : {
         "en" : {
@@ -1415,6 +1399,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salin Foto"
+          }
+        }
+      }
+    },
+    "Convert Again" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert Again"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konversi Lagi"
+          }
+        }
+      }
+    },
+    "Convert Again (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert Again (%lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konversi Lagi (%lld)"
+          }
+        }
+      }
+    },
+    "Measuring camera shake…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Measuring camera shake…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mengukur guncangan kamera…"
+          }
+        }
+      }
+    },
+    "Stabilise" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabilise"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stabilkan"
+          }
+        }
+      }
+    },
+    "Steadies the picture by cropping its edges." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steadies the picture by cropping its edges."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menstabilkan gambar dengan memotong tepinya."
+          }
+        }
+      }
+    },
+    "Strength" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strength"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kekuatan"
           }
         }
       }
@@ -2507,6 +2587,22 @@
         }
       }
     },
+    "Reading recording %lld of %lld…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading recording %lld of %lld…"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Membaca rekaman %lld dari %lld…"
+          }
+        }
+      }
+    },
     "Reading the card…" : {
       "localizations" : {
         "en" : {
@@ -2519,6 +2615,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Membaca kartu…"
+          }
+        }
+      }
+    },
+    "Remaster" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remaster"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remaster"
+          }
+        }
+      }
+    },
+    "Remaster combines neighbouring frames to calm colour speckle and bring back fine detail. Detail shows in exports and in a paused preview." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remaster combines neighbouring frames to calm colour speckle and bring back fine detail. Detail shows in exports and in a paused preview."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remaster menggabungkan bingkai di sekitarnya untuk meredam bintik warna dan memunculkan kembali detail halus. Detail terlihat pada hasil ekspor dan pratinjau yang dijeda."
           }
         }
       }
@@ -4481,6 +4609,22 @@
         }
       }
     },
+    "About Remaster" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About Remaster"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentang Remaster"
+          }
+        }
+      }
+    },
     "About Auto Colour" : {
       "localizations" : {
         "en" : {
@@ -4513,18 +4657,226 @@
         }
       }
     },
-    "Auto Colour looks at each shot and gives it one steady correction: it removes colour casts, sets black and white levels, and lifts dull contrast and colour, while protecting faces and scenes such as sunsets." : {
+    "Auto Colour gives each shot a steady correction that eases to new values when the light changes: it removes colour casts, sets black and white levels, and lifts dull contrast and colour, while protecting faces and scenes such as sunsets." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto Colour looks at each shot and gives it one steady correction: it removes colour casts, sets black and white levels, and lifts dull contrast and colour, while protecting faces and scenes such as sunsets."
+            "value" : "Auto Colour gives each shot a steady correction that eases to new values when the light changes: it removes colour casts, sets black and white levels, and lifts dull contrast and colour, while protecting faces and scenes such as sunsets."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Warna Otomatis memeriksa setiap adegan dan memberinya satu koreksi yang tetap: menghilangkan rona warna, mengatur tingkat hitam dan putih, serta menguatkan kontras dan warna yang pudar, sambil melindungi wajah dan pemandangan seperti matahari terbenam."
+            "value" : "Auto Colour memberi tiap bidikan koreksi yang stabil dan beralih halus ke nilai baru saat cahaya berubah: menghilangkan semburat warna, mengatur level hitam dan putih, serta menaikkan kontras dan warna yang kusam, sambil melindungi wajah dan suasana seperti matahari terbenam."
+          }
+        }
+      }
+    },
+    "Convert All (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert All (%lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konversi Semua (%lld)"
+          }
+        }
+      }
+    },
+    "Convert Selected (%lld)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert Selected (%lld)"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konversi yang Dipilih (%lld)"
+          }
+        }
+      }
+    },
+    "Deselect All" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deselect All"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Batalkan Pilihan"
+          }
+        }
+      }
+    },
+    "Auto Colour leaves this moment as it is." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Colour leaves this moment as it is."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warna Otomatis tidak mengubah momen ini."
+          }
+        }
+      }
+    },
+    "Auto Colour is applying" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto Colour is applying"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warna Otomatis menerapkan"
+          }
+        }
+      }
+    },
+    "Blacks" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blacks"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hitam"
+          }
+        }
+      }
+    },
+    "Highlights" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlights"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorotan"
+          }
+        }
+      }
+    },
+    "Shadows" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shadows"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bayangan"
+          }
+        }
+      }
+    },
+    "Green tint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green tint"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semburat hijau"
+          }
+        }
+      }
+    },
+    "Magenta tint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magenta tint"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semburat magenta"
+          }
+        }
+      }
+    },
+    "Preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pratinjau"
+          }
+        }
+      }
+    },
+    "Full-quality preview" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full-quality preview"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pratinjau kualitas penuh"
+          }
+        }
+      }
+    },
+    "When off, the preview is softer and renders faster. Converted files are not affected." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, the preview is softer and renders faster. Converted files are not affected."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jika mati, pratinjau lebih lembut dan lebih cepat dirender. File hasil konversi tidak terpengaruh."
           }
         }
       }

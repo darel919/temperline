@@ -32,6 +32,31 @@ struct VideoEngineTests {
         #expect(rendered.map(\.presentationTime) == (0..<rendered.count).map { Rational(Int64($0), 50) })
     }
 
+    @Test func aResetEngineShowsNothingFromBeforeTheJump() throws {
+        let engine = try VideoEngine(context: MetalContext(), configuration: Rendering.configuration(scan: .topFirst))
+        let input = Footage.frames(Footage.pal, count: 10, panning: 3)
+        for frame in input.suffix(5) {
+            _ = try engine.process(frame, framePeriod: Footage.framePeriod)
+        }
+        engine.reset()
+        var rendered: [RenderedFrame] = []
+        for frame in input.prefix(5) {
+            rendered += try engine.process(frame, framePeriod: Footage.framePeriod)
+        }
+        rendered += try engine.finish()
+        #expect(rendered.map(\.presentationTime) == (0..<10).map { Rational(Int64($0), 50) })
+    }
+
+    @Test func aDraftShowsBothFieldsWithoutWaitingForLaterFrames() throws {
+        var configuration = Rendering.configuration(scan: .topFirst)
+        configuration.draft = true
+        let engine = try VideoEngine(context: MetalContext(), configuration: configuration)
+        let first = try #require(Footage.frames(Footage.pal, count: 1, panning: 3).first)
+        let rendered = try engine.process(first, framePeriod: Footage.framePeriod)
+        #expect(rendered.map(\.presentationTime) == [Rational(0, 50), Rational(1, 50)])
+        #expect(try engine.finish().isEmpty)
+    }
+
     @Test func progressiveInputPassesOneForOne() throws {
         let input = Footage.frames(Footage.pal, count: 10, panning: 3)
         let rendered = try Rendering.run(input, Rendering.configuration(scan: .progressive))

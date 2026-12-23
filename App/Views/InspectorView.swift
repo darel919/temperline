@@ -11,9 +11,13 @@ struct InspectorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header(entry)
-                    fieldOrder(entry)
-                    shape(entry)
-                    colourSection(entry)
+                    Group {
+                        fieldOrder(entry)
+                        shape(entry)
+                        stabilisationSection(entry)
+                        colourSection(entry)
+                    }
+                    .disabled(entry.analysis == nil)
                     details(entry)
                 }
                 .padding(16)
@@ -80,12 +84,44 @@ struct InspectorView: View {
         }
     }
 
+    private func stabilisationSection(_ entry: QueueEntry) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(
+                "Stabilise",
+                isOn: Binding(
+                    get: { entry.item.settings.stabilisation != nil },
+                    set: { model.setSetting(\.stabilisation, to: $0 ? 80 : nil) }))
+            if let strength = entry.item.settings.stabilisation {
+                SettingSlider(
+                    title: String(localized: "Strength"), value: strength,
+                    range: 1...100, defaultValue: 80, display: Formatters.percent
+                ) { model.setSetting(\.stabilisation, to: $0) }
+                Text(
+                    model.previewStabilising
+                        ? "Measuring camera shake…" : "Steadies the picture by cropping its edges."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func colourSection(_ entry: QueueEntry) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Toggle("Auto Colour", isOn: setting(\.autoColour))
                     .accessibilityLabel("Auto Colour")
                 AutoColourInfo(clipSummary: model.reasonText(for: entry))
+            }
+            if entry.item.settings.autoColour, let analysis = entry.analysis {
+                AutoColourChanges(
+                    changes: analysis.colour.values(at: model.playheadSeconds)
+                        .changes(amount: entry.item.settings.amount))
+            }
+            HStack(spacing: 6) {
+                Toggle("Remaster", isOn: setting(\.remaster))
+                    .accessibilityLabel("Remaster")
+                RemasterInfo()
             }
             SettingSlider(
                 title: String(localized: "Amount"), value: entry.item.settings.amount,

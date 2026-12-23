@@ -81,3 +81,23 @@ func lumaPlane(of buffer: CVPixelBuffer) -> Plane {
     }
     return Plane(width: width, height: height, samples: samples)
 }
+
+func chromaPlanes(of buffer: CVPixelBuffer) -> (cb: Plane, cr: Plane) {
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    let width = CVPixelBufferGetWidthOfPlane(buffer, 1)
+    let height = CVPixelBufferGetHeightOfPlane(buffer, 1)
+    let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
+    var cb = [UInt8](repeating: 0, count: width * height)
+    var cr = cb
+    if let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) {
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        for row in 0..<height {
+            for column in 0..<width {
+                cb[row * width + column] = bytes[row * stride + column * 2]
+                cr[row * width + column] = bytes[row * stride + column * 2 + 1]
+            }
+        }
+    }
+    return (Plane(width: width, height: height, samples: cb), Plane(width: width, height: height, samples: cr))
+}

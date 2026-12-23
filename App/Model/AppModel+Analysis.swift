@@ -14,11 +14,10 @@ extension AppModel {
         let parts = entry.item.parts
         analysisTasks[id] = Task { [weak self] in
             guard let self else { return }
-            await self.analysisGate.acquire()
             var analysis: ClipAnalysis?
             var failure: Error?
             do {
-                analysis = try await ClipAnalyzer.analyse(url)
+                analysis = try await self.cachedOrFreshAnalysis(of: url, id: id)
             } catch {
                 failure = error
             }
@@ -30,16 +29,38 @@ extension AppModel {
                     }
                 }.value
             }
-            await self.analysisGate.release()
             guard !Task.isCancelled else { return }
             self.finishAnalysis(id: id, analysis: analysis, failure: failure, partDuration: extra)
         }
         generateThumbnail(for: id, url: url)
     }
 
+    private func cachedOrFreshAnalysis(of url: URL, id: UUID) async throws -> ClipAnalysis {
+        if let cached = await clipCache.analysis(for: url) { return cached }
+        await analysisGate.acquire(for: id)
+        do {
+            let analysis = try await AnalysisHelper.analyse(url)
+            await analysisGate.release()
+            await remember(analysis, of: url)
+            return analysis
+        } catch {
+            await analysisGate.release()
+            throw error
+        }
+    }
+
+    private func remember(_ analysis: ClipAnalysis, of url: URL) async {
+        do {
+            try await clipCache.remember(analysis, for: url)
+        } catch {
+            recordIssue("cache \(String(describing: type(of: error)))")
+        }
+    }
+
     private func generateThumbnail(for id: UUID, url: URL) {
+        let cache = clipCache
         Task { [weak self] in
-            guard let data = await ThumbnailMaker.make(for: url) else { return }
+            guard let data = await cache.thumbnail(for: url) else { return }
             guard !Task.isCancelled, let self else { return }
             guard let index = self.index(of: id), let image = NSImage(data: data) else { return }
             self.entries[index].thumbnail = image
@@ -65,7 +86,7 @@ extension AppModel {
             }
             recordIssue("analysis \(String(describing: type(of: failure)))")
         }
-        if selection.contains(id) {
+        if selectedEntry?.id == id {
             loadPreviewForSelection()
         }
         scheduleQueueSave()

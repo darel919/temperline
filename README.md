@@ -41,6 +41,14 @@ By default Temperline reacts only to Handycam cards (`MP_ROOT/###PNV##`). Settin
 
 Select a clip, move to the first frame you want and press I, then move to the last one and press O. Only that range is converted, with the matching audio. The original file is not changed. ⌘I opens the import dialog.
 
+## Stabilisation
+
+For shaky footage, select a clip and turn on Stabilise in the inspector. Temperline measures the camera's movement, smooths it and crops the edges to hide the correction. A higher strength is steadier and crops more; at low strength it trims only the edges and leaves the larger movements in. Night footage keeps the motion blur the camera recorded. It is off by default and never changes the original.
+
+## Remaster
+
+Remaster, on by default in the inspector, combines neighbouring frames to calm colour speckle and bring back fine detail. Detail shows in exports and in a paused preview, not during playback. Converting with it takes about 1.6 times as long.
+
 ## Releases and updates
 
 Every push to `main` that passes CI publishes a disk image named `Temperline-<version>-<date>-<commit>.dmg` on the [releases page](https://github.com/darel919/temperline/releases).

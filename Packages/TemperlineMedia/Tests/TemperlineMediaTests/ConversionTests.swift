@@ -8,10 +8,10 @@ import Testing
 
 @testable import TemperlineMedia
 
-private let ffmpegPath = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+let ffmpegPath = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
     .first { FileManager.default.isExecutableFile(atPath: $0) }
 
-private func ffmpeg(_ arguments: [String]) throws {
+func ffmpeg(_ arguments: [String]) throws {
     let process = Process()
     process.executableURL = URL(filePath: ffmpegPath ?? "")
     process.arguments = ["-v", "error", "-y", "-nostdin"] + arguments
@@ -20,7 +20,7 @@ private func ffmpeg(_ arguments: [String]) throws {
     try #require(process.terminationStatus == 0)
 }
 
-private func clip(in directory: URL, name: String, seconds: Int = 3) throws -> URL {
+func clip(in directory: URL, name: String, seconds: Int = 3) throws -> URL {
     let url = directory.appending(path: "\(name).mpg")
     try ffmpeg([
         "-f", "lavfi", "-i", "testsrc2=size=720x576:rate=50:duration=\(seconds)",
@@ -37,7 +37,7 @@ private func packets(_ url: URL, in directory: URL) throws -> Data {
     return try Data(contentsOf: target)
 }
 
-private func scratch() throws -> URL {
+func scratch() throws -> URL {
     let url = FileManager.default.temporaryDirectory.appending(path: "temperline-media-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
@@ -97,6 +97,18 @@ struct ConversionTests {
         #expect(abs(heard.duration.seconds - 1) < 0.001)
         let kept = try packets(result.output, in: directory)
         #expect(try packets(source, in: directory).range(of: kept) != nil)
+    }
+
+    @Test func stabilisedClipKeepsEveryFrameAndTheAudio() async throws {
+        let directory = try scratch()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = try clip(in: directory, name: "steady")
+        var settings = ClipSettings.default
+        settings.stabilisation = 60
+        let result = try await ConversionJob(context: try MetalContext()).run(
+            ConversionRequest(sources: [source], outputDirectory: directory.appending(path: "out"), clip: settings))
+        #expect(result.frames == 150)
+        #expect(try packets(result.output, in: directory) == packets(source, in: directory))
     }
 
     @Test func cancellationLeavesNoFileBehind() async throws {

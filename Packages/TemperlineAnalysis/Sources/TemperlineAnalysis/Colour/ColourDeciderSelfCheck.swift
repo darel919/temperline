@@ -36,7 +36,7 @@ extension ColourDecider {
         }
         if !tintImproved(values, statistics) { failures.insert(.tint) }
         if !skinImproved(values, statistics) { failures.insert(.skin) }
-        if noiseIncrease(values) > ColourLimits.noiseIncrease { failures.insert(.noise) }
+        if noiseIncrease(values, statistics) > ColourLimits.noiseIncrease { failures.insert(.noise) }
         if predictedColourfulness(values, statistics) > ColourLimits.healthyColourfulness {
             failures.insert(.colourfulness)
         }
@@ -44,8 +44,8 @@ extension ColourDecider {
     }
 
     static func newlyClippedShare(_ values: ColourValues, _ statistics: ShotStatistics) -> Double {
-        let before = clippedShare(statistics.brightness, values: .identity)
-        let after = clippedShare(statistics.brightness, values: values)
+        let before = clippedShare(statistics.brightness.displayed, values: .identity)
+        let after = clippedShare(statistics.brightness.displayed, values: values)
         return max(0, after - before)
     }
 
@@ -112,10 +112,11 @@ extension ColourDecider {
         return max(0, wrapped - skinHalfWidthDegrees)
     }
 
-    static func noiseIncrease(_ values: ColourValues) -> Double {
+    static func noiseIncrease(_ values: ColourValues, _ statistics: ShotStatistics) -> Double {
         let contrast = Double(max(values.contrast, 0.01))
         let colour = Double(max(values.colour, 0.01))
-        return contrast * (1 + (colour - 1) * 0.8)
+        let visibleNoise = Double(min(max(statistics.noise * 40, 0.2), 1))
+        return contrast * (1 + (colour - 1) * 0.8 * visibleNoise)
     }
 
     static func predictedColourfulness(_ values: ColourValues, _ statistics: ShotStatistics) -> Double {

@@ -17,10 +17,20 @@ struct CardImportSheet: View {
                 Text(model.cardDetectionScope == .handycam ? "Handycam card found" : "Card found")
                     .font(.title2)
             }
-            HStack(spacing: 8) {
-                if model.cardSheet.scanning { ProgressView().controlSize(.small) }
-                Text(model.cardSheetSummaryText)
-                    .foregroundStyle(.secondary)
+            if model.cardSheet.scanning, model.cardSheet.recordingsToRead > 0 {
+                ProgressView(
+                    value: Double(model.cardSheet.recordingsRead), total: Double(model.cardSheet.recordingsToRead)
+                ) {
+                    Text(model.cardSheetProgressText)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            } else {
+                HStack(spacing: 8) {
+                    if model.cardSheet.scanning { ProgressView().controlSize(.small) }
+                    Text(model.cardSheetSummaryText)
+                        .foregroundStyle(.secondary)
+                }
             }
             if model.cardSheet.scanFailed {
                 Text("The card couldn't be read.")

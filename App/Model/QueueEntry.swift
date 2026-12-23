@@ -66,6 +66,13 @@ struct QueueEntry: Identifiable {
         }
     }
 
+    var isRepeatable: Bool {
+        switch item.status {
+        case .finished, .alreadyConverted: return true
+        default: return false
+        }
+    }
+
     var isActive: Bool {
         switch item.status {
         case .running, .paused: return true

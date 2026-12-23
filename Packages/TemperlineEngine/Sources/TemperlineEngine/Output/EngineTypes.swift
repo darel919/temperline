@@ -25,13 +25,35 @@ public struct EngineConfiguration: Sendable, Equatable {
     public var scan: ScanType
     public var tenBit: Bool
     public var detail: DetailLevel
+    public var draft: Bool
+    public var remaster: Bool
 
-    public init(source: Raster, output: Raster, scan: ScanType, tenBit: Bool, detail: DetailLevel) {
+    public init(
+        source: Raster, output: Raster, scan: ScanType, tenBit: Bool, detail: DetailLevel, draft: Bool = false,
+        remaster: Bool = false
+    ) {
         self.source = source
         self.output = output
         self.scan = scan
         self.tenBit = tenBit
         self.detail = detail
+        self.draft = draft
+        self.remaster = remaster
+    }
+
+    var recoversDetail: Bool {
+        remaster && !draft && scan != .progressive
+    }
+
+    var sharpening: Float {
+        detail.strength * (recoversDetail ? 0.5 : 1)
+    }
+
+    var detailRaster: Raster {
+        guard recoversDetail else { return source }
+        return Raster(
+            width: min(max(output.width, source.width), source.width * 2),
+            height: min(max(output.height, source.height), source.height * 2))
     }
 
     public var pixelFormat: OSType {

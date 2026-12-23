@@ -11,7 +11,7 @@ extension AppModel {
     ) {
         guard let target = id ?? selectedEntry?.id, let index = index(of: target) else { return }
         entries[index].item.settings[keyPath: keyPath] = value
-        if selection.contains(target) {
+        if selectedEntry?.id == target {
             loadPreviewForSelection()
         }
         scheduleQueueSave()
@@ -28,6 +28,7 @@ extension AppModel {
             entries[index].item.settings.contrast = settings.contrast
             entries[index].item.settings.warmth = settings.warmth
             entries[index].item.settings.colour = settings.colour
+            entries[index].item.settings.remaster = settings.remaster
         }
         scheduleQueueSave()
         loadPreviewForSelection()

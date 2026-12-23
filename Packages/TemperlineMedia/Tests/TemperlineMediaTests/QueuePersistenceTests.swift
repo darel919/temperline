@@ -15,7 +15,8 @@ struct QueuePersistenceTests {
             brightness: -12,
             contrast: 8,
             warmth: 4,
-            colour: 21
+            colour: 21,
+            remaster: false
         )
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(ClipSettings.self, from: data)
@@ -23,6 +24,21 @@ struct QueuePersistenceTests {
         #expect(decoded.fieldOrder == ClipSettings.FieldOrder.bottomFirst)
         #expect(decoded.shape == ClipSettings.Shape.sixteenByNine)
         #expect(decoded.colour == 21)
+        #expect(!decoded.remaster)
+    }
+
+    @Test("Settings saved before Remaster existed load with Remaster on")
+    func settingsWithoutRemasterKey() throws {
+        let legacy: [String: Any] = [
+            "fieldOrder": "topFirst", "shape": "automatic", "autoColour": false, "amount": 142.0,
+            "brightness": -12.0, "contrast": 8.0, "warmth": 4.0, "colour": 21.0,
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: legacy, format: .xml, options: 0)
+        let decoded = try PropertyListDecoder().decode(ClipSettings.self, from: data)
+        #expect(decoded.remaster)
+        #expect(!decoded.autoColour)
+        #expect(decoded.amount == 142)
+        #expect(decoded.fieldOrder == ClipSettings.FieldOrder.topFirst)
     }
 
     @Test("The queue round-trips through an atomic save")

@@ -12,7 +12,11 @@ import TemperlineMonitor
 @Observable
 final class AppModel {
     var entries: [QueueEntry] = []
-    var selection: Set<UUID> = []
+    var selection: Set<UUID> = [] {
+        didSet {
+            if selection != oldValue { selectionChanged() }
+        }
+    }
     var importSummary: ImportSummary?
     var importNotice: String?
 
@@ -53,6 +57,7 @@ final class AppModel {
     let previewSurface = PreviewSurfaceHolder()
     var preview: PreviewPlayer?
     var isPlaying = false
+    var previewStabilising = false
     var previewReduced = false
     var dividerFraction = 0.5
     var playheadSeconds = 0.0
@@ -85,6 +90,7 @@ final class AppModel {
     let updates = UpdateModel()
 
     let analysisGate = AnalysisGate(limit: 2)
+    let clipCache = ClipCache(directory: AppPaths.support.appendingPathComponent("Clips", isDirectory: true))
     var locations: [UUID: EntryLocation] = [:]
     var analysisTasks: [UUID: Task<Void, Never>] = [:]
     var queueSaveTask: Task<Void, Never>?
@@ -93,6 +99,7 @@ final class AppModel {
     var exportedPreviewBusy = false
     var monitorTask: Task<Void, Never>?
     var previewLoadedURL: URL?
+    var previewedID: UUID?
     var cardSuspend = false
     var keyboardMonitor: KeyboardShortcutMonitor?
 
@@ -102,6 +109,7 @@ final class AppModel {
         locations = loaded.locations
         entries = loaded.document.items.map { QueueEntry(item: $0) }
         cardSession = CardSessionStore.load()
+        Task.detached(priority: .background) { [clipCache] in clipCache.prune() }
         previewSurface.onReady = { [weak self] sinks in
             self?.attachPreview(sinks)
         }
@@ -111,16 +119,21 @@ final class AppModel {
     private func start() async {
         entries = entries.map { entry in
             var entry = entry
-            guard case .pending = entry.status else { return entry }
             let location = locations[entry.id] ?? EntryLocation()
-            if let base = location.outputBase, !FileManager.default.fileExists(atPath: base.path) {
+            let reachable = location.outputBase.map(OutputLocation.isReachable) ?? true
+            if case .paused(.outputUnavailable) = entry.status, reachable {
+                entry.item.status = .pending
+                entry.pauseReason = nil
+            }
+            guard case .pending = entry.status else { return entry }
+            if !reachable {
                 entry.item.status = .paused(.outputUnavailable)
                 entry.pauseReason = .outputUnavailable
             } else if !FileManager.default.fileExists(atPath: entry.url.path) {
                 if location.cardUUID != nil {
                     entry.item.status = .paused(.cardRemoved)
                     entry.pauseReason = .cardRemoved
-                } else if !volumeIsMounted(for: entry.url) {
+                } else if !OutputLocation.isOnMountedVolume(entry.url) {
                     entry.item.status = .paused(.outputUnavailable)
                     entry.pauseReason = .outputUnavailable
                 } else {
@@ -137,25 +150,11 @@ final class AppModel {
             if case .paused = entry.status { continue }
             beginAnalysis(of: entry.id)
         }
-        if selection.isEmpty, let first = entries.first {
-            selection = [first.id]
-        }
         cleanTemporaryFiles()
         startMonitor()
         startCardWatching()
         refreshCardFormatOffer()
         installKeyboardMonitor()
-    }
-
-    private func volumeIsMounted(for url: URL) -> Bool {
-        let path = url.standardizedFileURL.path
-        let mounts = (FileManager.default.mountedVolumeURLs(
-            includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) ?? [])
-            .map { $0.standardizedFileURL.path }
-            .filter { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
-        guard let closest = mounts.max(by: { $0.count < $1.count }) else { return false }
-        if closest == "/", path.hasPrefix("/Volumes/") { return false }
-        return true
     }
 
     private func installKeyboardMonitor() {
@@ -164,6 +163,7 @@ final class AppModel {
         monitor.onSpace = { [weak self] in self?.togglePlayback() }
         monitor.onStep = { [weak self] frames in self?.stepPreview(by: frames) }
         monitor.onRemove = { [weak self] in self?.removeSelected() }
+        monitor.onDeselect = { [weak self] in self?.selection = [] }
         monitor.onDivider = { [weak self] delta in self?.adjustDivider(by: delta) }
         monitor.onMarkIn = { [weak self] in self?.markIn() }
         monitor.onMarkOut = { [weak self] in self?.markOut() }
@@ -173,6 +173,8 @@ final class AppModel {
 
     var selectedEntry: QueueEntry? {
         entries.first { selection.contains($0.id) }
+            ?? previewedID.flatMap(entry)
+            ?? entries.first
     }
 
     var selectedEntries: [QueueEntry] {
@@ -187,12 +189,18 @@ final class AppModel {
         entries.firstIndex { $0.id == id }
     }
 
-    var convertibleEntries: [QueueEntry] {
-        entries.filter(\.isConvertible)
+    var conversionTargets: [QueueEntry] {
+        let targets = ConversionScope.targets(in: entries.map(\.item), selection: selection)
+        let ids = Set(targets.map(\.id))
+        return entries.filter { ids.contains($0.id) }
+    }
+
+    var estimatedEntries: [QueueEntry] {
+        isConverting ? entries.filter { runItemIDs.contains($0.id) } : conversionTargets
     }
 
     var canConvert: Bool {
-        !isConverting && !updates.isInstalling && !convertibleEntries.isEmpty
+        !isConverting && !updates.isInstalling && !conversionTargets.isEmpty
     }
 
     var hasRunningWork: Bool {
@@ -267,10 +275,6 @@ final class AppModel {
             locations[id] = nil
         }
         selection.subtract(ids)
-        if entries.isEmpty || !entries.contains(where: { selection.contains($0.id) }) {
-            selection = selection.subtracting(ids)
-        }
-        if selectedEntry == nil { selection = [] }
         scheduleQueueSave()
         loadPreviewForSelection()
     }

@@ -7,13 +7,11 @@ import TemperlineMPEG
 import UniformTypeIdentifiers
 
 enum ThumbnailMaker {
-    static func make(for url: URL, maximumWidth: Int = 192) async -> Data? {
-        await Task.detached(priority: .utility) { () -> Data? in
-            guard let file = try? MediaFile(url: url) else { return nil }
-            var reader = file.video()
-            guard let frame = try? reader.next() else { return nil }
-            return png(from: frame, maximumWidth: maximumWidth)
-        }.value
+    static func make(for url: URL, maximumWidth: Int = 192) -> Data? {
+        guard let file = try? MediaFile(url: url) else { return nil }
+        var reader = file.video()
+        guard let frame = try? reader.next() else { return nil }
+        return png(from: frame, maximumWidth: maximumWidth)
     }
 
     static func png(from frame: VideoFrame, maximumWidth: Int) -> Data? {
@@ -46,12 +44,7 @@ enum ThumbnailMaker {
                 pixels[index + 3] = 255
             }
         }
-        guard
-            let context = CGContext(
-                data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-            let image = context.makeImage()
+        guard let image = pixels.withUnsafeMutableBytes({ image(from: $0, width: width, height: height) })
         else { return nil }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
@@ -60,6 +53,13 @@ enum ThumbnailMaker {
         CGImageDestinationAddImage(destination, image, nil)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return data as Data
+    }
+
+    private static func image(from pixels: UnsafeMutableRawBufferPointer, width: Int, height: Int) -> CGImage? {
+        CGContext(
+            data: pixels.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
     }
 
     private static func clamp(_ value: Double) -> UInt8 {

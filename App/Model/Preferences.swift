@@ -31,6 +31,7 @@ struct Preferences: Codable, Equatable {
     var cardLocationPath: String?
     var askOnCardInsert = true
     var cardDetection: CardDetectionScope?
+    var fullQualityPreview: Bool?
 }
 
 enum PreferencesStore {

@@ -19,6 +19,7 @@ struct TrimControls: View {
                 Text(range(entry.trimBounds))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Button("Clear Trim", systemImage: "xmark.circle") {
                     model.clearTrim()
                 }

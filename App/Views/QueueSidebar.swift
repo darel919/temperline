@@ -51,6 +51,12 @@ struct QueueRowMenu: View {
         default:
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([entry.url]) }
         }
+        if entry.isRepeatable {
+            Button("Convert Again") {
+                model.convert([entry.id])
+            }
+            .disabled(model.isConverting)
+        }
         if entry.status == .alreadyConverted {
             Button("Include in Conversion") { model.includeConverted(entry.id) }
         }

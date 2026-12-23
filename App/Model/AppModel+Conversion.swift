@@ -8,8 +8,10 @@ import TemperlineMedia
 import TemperlineMPEG
 
 extension AppModel {
-    func startConversion() {
-        guard !isConverting, !convertibleEntries.isEmpty else { return }
+    func convert(_ ids: [UUID]) {
+        let chosen = Set(ids)
+        let items = entries.filter { chosen.contains($0.id) && ($0.isConvertible || $0.isRepeatable) }
+        guard !isConverting, !items.isEmpty else { return }
         guard ensureMetalContext() != nil else { return }
         if preferences.destinationPath == nil {
             confirmFirstDestination()
@@ -17,12 +19,12 @@ extension AppModel {
         }
         do {
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
-            try DiskSpace.require(estimatedBytes, at: destination)
+            try DiskSpace.require(estimatedBytes(of: items), at: destination)
         } catch {
             present(error)
             return
         }
-        let items = convertibleEntries
+        items.filter(\.isRepeatable).forEach { retry($0.id) }
         isConverting = true
         finishedInRun = 0
         notificationSent = false
@@ -103,7 +105,7 @@ extension AppModel {
             entry.progress = progress.fraction
             entry.rate = rate
         }
-        if let frame = progress.preview, selection.contains(id), !isPlaying {
+        if let frame = progress.preview, selectedEntry?.id == id, !isPlaying {
             showExported(frame)
         }
         updateTotalFraction()
@@ -153,7 +155,7 @@ extension AppModel {
             entry.pauseDetail = nil
         }
         recordDirectImport(id)
-        if selection.contains(id) { loadPreviewForSelection() }
+        if selectedEntry?.id == id { loadPreviewForSelection() }
         saveQueueNow()
         refreshCardFormatOffer()
     }
@@ -255,7 +257,7 @@ extension AppModel {
     func checkOutputReachability(failed id: UUID) {
         let location = location(for: id)
         let base = location.outputBase ?? destination
-        guard !FileManager.default.fileExists(atPath: base.path) else { return }
+        guard !OutputLocation.isReachable(base) else { return }
         outputMissing = true
         cardSuspend = true
         Task {
@@ -288,7 +290,7 @@ extension AppModel {
 
     private func canResume(_ entry: QueueEntry) -> Bool {
         let base = location(for: entry.id).outputBase ?? destination
-        guard FileManager.default.fileExists(atPath: base.path) else { return false }
+        guard OutputLocation.isReachable(base) else { return false }
         return FileManager.default.fileExists(atPath: entry.url.path)
     }
 

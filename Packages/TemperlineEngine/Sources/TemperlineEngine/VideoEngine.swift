@@ -15,6 +15,8 @@ public final class VideoEngine {
     private let renderer: OutputRenderer
     private let motion: MotionPass
     private let output: PlaneSet
+    private let cleanup: ColourCleanup?
+    private let detail: DetailRecovery?
     private var window = FieldWindow()
     private var sceneCut = SceneCutGate()
     private var shot = 0
@@ -24,6 +26,8 @@ public final class VideoEngine {
     private var secondPass = 0
     private var lastPlanes: (planes: PlaneSet, time: Rational)?
     private var colourTable: @Sendable (Rational) -> ColourTable = { _ in .identity }
+
+    private var stabilisation: @Sendable (Rational) -> FrameCorrection? = { _ in nil }
 
     private static let uploadSlots = 4
 
@@ -37,6 +41,10 @@ public final class VideoEngine {
         output = try PlaneSet(
             context: context, width: configuration.source.width, height: configuration.source.height,
             format: .r16Float)
+        cleanup = configuration.remaster
+            ? try ColourCleanup(context: context, configuration: configuration) : nil
+        detail = configuration.recoversDetail
+            ? try DetailRecovery(context: context, configuration: configuration) : nil
         uploads = try (0..<Self.uploadSlots).map { _ in
             Upload(planes: try PlaneSet(
                 context: context, width: configuration.source.width, height: configuration.source.height,
@@ -48,38 +56,51 @@ public final class VideoEngine {
         colourTable = provider
     }
 
+    public func setStabilisation(_ provider: @escaping @Sendable (Rational) -> FrameCorrection?) {
+        stabilisation = provider
+    }
+
     public func setNoise(_ level: Float) {
         renderer.noise = level
     }
 
-    public func process(_ frame: VideoFrame, framePeriod: Rational) throws -> [RenderedFrame] {
+    public func process(
+        _ frame: VideoFrame, framePeriod: Rational, upTo limit: Rational? = nil
+    ) throws -> [RenderedFrame] {
         let commands = try makeCommands()
-        let upload = fill(frame, commands: commands)
+        let upload = try fill(frame, commands: commands)
         var rendered: [RenderedFrame] = []
         if configuration.scan == .progressive {
             rendered.append(try renderDirect(upload, time: frame.presentationTime, commands: commands))
+        } else if configuration.draft {
+            rendered = try renderDraftFields(
+                frame, upload: upload, framePeriod: framePeriod, upTo: limit, commands: commands)
         } else {
             try appendFields(frame, upload: upload, framePeriod: framePeriod, commands: commands)
-            rendered = try advance(final: false, commands: commands)
+            rendered = try advance(final: false, upTo: limit, commands: commands)
         }
         commands.commit()
         return rendered
     }
 
-    public func finish() throws -> [RenderedFrame] {
+    public func finish(upTo limit: Rational? = nil) throws -> [RenderedFrame] {
         guard configuration.scan != .progressive else { return [] }
         let commands = try makeCommands()
-        let rendered = try advance(final: true, commands: commands)
+        let rendered = try advance(final: true, upTo: limit, commands: commands)
         commands.commit()
+        reset()
+        return rendered
+    }
+
+    public func reset() {
         window = FieldWindow()
         sceneCut = SceneCutGate()
         (firstPass, secondPass, shot) = (0, 0, 0)
-        return rendered
     }
 
     public func renderOriginal(_ frame: VideoFrame) throws -> RenderedFrame {
         let commands = try makeCommands()
-        let upload = fill(frame, commands: commands)
+        let upload = try fill(frame, commands: commands)
         let result = try renderDirect(upload, time: frame.presentationTime, commands: commands)
         commands.commit()
         return result
@@ -98,7 +119,7 @@ public final class VideoEngine {
         return commands
     }
 
-    private func fill(_ frame: VideoFrame, commands: any MTLCommandBuffer) -> PlaneSet {
+    private func fill(_ frame: VideoFrame, commands: any MTLCommandBuffer) throws -> PlaneSet {
         uploadIndex = (uploadIndex + 1) % uploads.count
         uploads[uploadIndex].commands?.waitUntilCompleted()
         uploads[uploadIndex].commands = commands
@@ -111,7 +132,7 @@ public final class VideoEngine {
                     bytesPerRow: plane.width)
             }
         }
-        return planes
+        return try cleanup?.clean(planes, commands: commands) ?? planes
     }
 
     private func renderDirect(
@@ -120,6 +141,7 @@ public final class VideoEngine {
         guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.renderFailed }
         defer { encoder.endEncoding() }
         renderer.setTable(colourTable(time))
+        renderer.correction = stabilisation(time)
         let buffer = try renderer.render(planes, on: encoder)
         return RenderedFrame(pixelBuffer: buffer, presentationTime: time, commands: commands)
     }
@@ -129,26 +151,53 @@ public final class VideoEngine {
     ) throws {
         guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.renderFailed }
         defer { encoder.endEncoding() }
-        let first = configuration.scan == .topFirst ? 0 : 1
-        for (order, parity) in [first, 1 - first].enumerated() {
+        for (order, parity) in parities.enumerated() {
             if sceneCut.isCut(frame.luma, parity: parity) { shot += 1 }
             let field = try window.recycled() ?? FieldUnit(
                 context: context, width: configuration.source.width, height: configuration.source.height)
             field.parity = parity
             field.shot = shot
             field.time = frame.presentationTime + framePeriod * Rational(Int64(order), 2)
-            for (index, woven) in upload.all.enumerated() {
-                let guess = field.guess.all[index]
-                context.dispatch(
-                    index == 0 ? "spatialGuessLuma" : "spatialGuessChroma", on: encoder, textures: [woven, guess],
-                    bytes: packed(Int32(parity)), width: guess.width, height: guess.height)
-            }
+            encodeGuess(upload, parity: parity, into: field.guess, on: encoder)
             motion.buildPyramid(field.guessPyramid, from: field.guess.luma, on: encoder)
             window.append(field)
         }
     }
 
-    private func advance(final: Bool, commands: any MTLCommandBuffer) throws -> [RenderedFrame] {
+    private var parities: [Int] {
+        configuration.scan == .topFirst ? [0, 1] : [1, 0]
+    }
+
+    private func encodeGuess(
+        _ upload: PlaneSet, parity: Int, into guess: PlaneSet, on encoder: any MTLComputeCommandEncoder
+    ) {
+        for (index, (woven, target)) in zip(upload.all, guess.all).enumerated() {
+            context.dispatch(
+                index == 0 ? "spatialGuessLuma" : "spatialGuessChroma", on: encoder, textures: [woven, target],
+                bytes: packed(Int32(parity)), width: target.width, height: target.height)
+        }
+    }
+
+    private func renderDraftFields(
+        _ frame: VideoFrame, upload: PlaneSet, framePeriod: Rational, upTo limit: Rational?,
+        commands: any MTLCommandBuffer
+    ) throws -> [RenderedFrame] {
+        var rendered: [RenderedFrame] = []
+        for (order, parity) in parities.enumerated() {
+            guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.renderFailed }
+            encodeGuess(upload, parity: parity, into: output, on: encoder)
+            encoder.endEncoding()
+            let time = frame.presentationTime + framePeriod * Rational(Int64(order), 2)
+            lastPlanes = (output, time)
+            rendered.append(try renderDirect(output, time: time, commands: commands))
+            if let limit, time >= limit { break }
+        }
+        return rendered
+    }
+
+    private func advance(
+        final: Bool, upTo limit: Rational?, commands: any MTLCommandBuffer
+    ) throws -> [RenderedFrame] {
         var rendered: [RenderedFrame] = []
         while true {
             if firstPass < window.count, final || firstPass + FieldWindow.reach < window.count {
@@ -158,6 +207,7 @@ public final class VideoEngine {
                 rendered.append(try emit(secondPass, commands: commands))
                 secondPass += 1
                 window.retire(before: secondPass - FieldWindow.reach)
+                if let limit, let time = rendered.last?.presentationTime, time >= limit { return rendered }
             } else {
                 return rendered
             }
@@ -199,9 +249,14 @@ public final class VideoEngine {
         guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.renderFailed }
         defer { encoder.endEncoding() }
         motion.fuse(input, into: output, on: encoder)
-        lastPlanes = (output, field.time)
+        let vectors = motion.workspace.finest
+        let steadied = cleanup?.steady(output, along: references, vectors: vectors, on: encoder) ?? output
+        let planes = detail?.recover(
+            steadied, parity: field.parity, along: references, vectors: vectors, on: encoder) ?? steadied
+        lastPlanes = (planes, field.time)
         renderer.setTable(colourTable(field.time))
-        let buffer = try renderer.render(output, on: encoder)
+        renderer.correction = stabilisation(field.time)
+        let buffer = try renderer.render(planes, on: encoder)
         return RenderedFrame(pixelBuffer: buffer, presentationTime: field.time, commands: commands)
     }
 }

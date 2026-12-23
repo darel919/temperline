@@ -8,6 +8,11 @@ public struct PlannedShot: Sendable, Equatable, Codable {
     public var start: Double
     public var duration: Double
     public var correction: ShotCorrection
+    public var continuous = false
+
+    func values(at time: Double) -> ColourValues {
+        correction.values(at: max(0, time - start), duration: duration)
+    }
 }
 
 public struct ColourPlan: Sendable, Equatable, Codable {
@@ -15,17 +20,26 @@ public struct ColourPlan: Sendable, Equatable, Codable {
 
     public static let neutral = ColourPlan(shots: [])
 
-    public func shot(at time: Double) -> PlannedShot? {
-        shots.last { $0.start <= time } ?? shots.first
-    }
+    private static let shotBlend = 2.0
 
     public func values(at time: Double) -> ColourValues {
-        guard let shot = shot(at: time) else { return .identity }
-        return shot.correction.values(at: max(0, time - shot.start), duration: shot.duration)
+        guard let first = shots.first else { return .identity }
+        var result = first.values(at: time)
+        var previousStart = first.start
+        for shot in shots.dropFirst() {
+            let lower = shot.continuous ? max(shot.start - Self.shotBlend / 2, previousStart) : shot.start
+            if time < lower { break }
+            let share = shot.continuous ? (time - lower) / Self.shotBlend : 1
+            result = result.blended(with: shot.values(at: time), amount: ShotCorrection.smooth(share))
+            previousStart = shot.start
+        }
+        return result
     }
 
     public var reason: ShotReason {
-        shots.reduce(into: ShotReason()) { $0.formUnion($1.correction.reason) }
+        let combined = shots.reduce(into: ShotReason()) { $0.formUnion($1.correction.reason) }
+        let casts: ShotReason = [.removedGreenTint, .removedMagentaTint, .removedWarmCast, .removedCoolCast]
+        return combined.isDisjoint(with: casts) ? combined : combined.subtracting(.noCastFound)
     }
 }
 
@@ -61,8 +75,9 @@ public final class ColourTableSource: @unchecked Sendable {
 
 extension ColourValues {
     func isClose(to other: ColourValues) -> Bool {
-        let scalars = [black - other.black, white - other.white, gamma - other.gamma, contrast - other.contrast, colour - other.colour]
+        let levels = [black - other.black, white - other.white]
+        let scalars = [gamma - other.gamma, contrast - other.contrast, colour - other.colour]
         let tints = [shadowTint - other.shadowTint, midTint - other.midTint, highlightTint - other.highlightTint]
-        return scalars.allSatisfy { abs($0) < 0.001 } && tints.allSatisfy { abs($0.x) < 0.001 && abs($0.y) < 0.001 }
+        return levels.allSatisfy { abs($0) < 0.5 } && scalars.allSatisfy { abs($0) < 0.003 } && tints.allSatisfy { abs($0.x) < 0.001 && abs($0.y) < 0.001 }
     }
 }

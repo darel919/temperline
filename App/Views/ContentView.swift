@@ -55,6 +55,14 @@ struct ContentView: View {
     }
 
     private var browser: some View {
+        VStack(spacing: 0) {
+            columns
+            Divider()
+            BottomBar()
+        }
+    }
+
+    private var columns: some View {
         @Bindable var model = model
         return NavigationSplitView {
             QueueSidebar()
@@ -70,9 +78,6 @@ struct ContentView: View {
         .inspector(isPresented: $model.inspectorShown) {
             InspectorView()
                 .inspectorColumnWidth(min: 270, ideal: 300, max: 380)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            BottomBar()
         }
     }
 

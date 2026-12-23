@@ -11,14 +11,27 @@ public enum ShotMeasurer {
         let margins = Margins.detect(in: first.luma)
         let sampled = sampledFrames(frames)
         var total = FrameTally()
-        var quarterTallies = [TintTally](repeating: TintTally(), count: 4)
+        var quarterTallies = [FrameTally](repeating: FrameTally(), count: ColourDecider.sectionCount)
         for (index, frame) in sampled.enumerated() {
             let tally = FrameTally.tally(frame: frame, margins: margins)
-            let quarter = min(3, index * 4 / max(sampled.count, 1))
-            quarterTallies[quarter].merge(tally.mid)
+            let quarter = min(quarterTallies.count - 1, index * quarterTallies.count / max(sampled.count, 1))
+            quarterTallies[quarter].merge(tally)
             total.merge(tally)
         }
-        return statistics(total, quarters: quarterTallies, frames: frames, scene: scene)
+        let sections = sampled.count >= quarterTallies.count ? quarterTallies.map(tone) : []
+        var result = statistics(total, quarters: quarterTallies.map(\.mid), frames: frames, scene: scene)
+        result.sections = sections
+        return result
+    }
+
+    static func tone(_ tally: FrameTally) -> ToneStatistics {
+        ToneStatistics(
+            brightness: percentiles(tally.lumaHistogram),
+            clippedShare: tally.sampled > 0 ? Float(tally.clipped) / Float(tally.sampled) : 0,
+            noise: noiseLevel(tally.gradientHistogram),
+            colourfulness: tally.chromaCount > 0
+                ? Float(tally.chromaMagnitude / Double(tally.chromaCount) / 128) : 0,
+            meanLuma: tally.sampled > 0 ? Float(tally.lumaSum / Double(tally.sampled) / 255) : 0)
     }
 
     static func sampledFrames(_ frames: [VideoFrame]) -> [VideoFrame] {
@@ -55,18 +68,14 @@ public enum ShotMeasurer {
         frames: [VideoFrame],
         scene: SceneHints
     ) -> ShotStatistics {
-        let colourfulness = total.chromaCount > 0
-            ? Float(total.chromaMagnitude / Double(total.chromaCount) / 128)
-            : 0
-        let meanLuma = total.sampled > 0 ? Float(total.lumaSum / Double(total.sampled) / 255) : 0
-        let clippedShare = total.sampled > 0 ? Float(total.clipped) / Float(total.sampled) : 0
+        let measured = tone(total)
         let midTint = total.mid.average
         return ShotStatistics(
-            brightness: percentiles(total.lumaHistogram),
-            clippedShare: clippedShare,
-            noise: noiseLevel(total.gradientHistogram),
-            colourfulness: colourfulness,
-            meanLuma: meanLuma,
+            brightness: measured.brightness,
+            clippedShare: measured.clippedShare,
+            noise: measured.noise,
+            colourfulness: measured.colourfulness,
+            meanLuma: measured.meanLuma,
             shadowTint: total.shadow.average,
             midTint: midTint,
             highlightTint: total.highlight.average,
@@ -76,7 +85,7 @@ public enum ShotMeasurer {
             hasPeople: scene.hasPeople,
             sceneLabels: scene.labels,
             sceneKind: scene.sceneKind,
-            isMonochrome: scene.isMonochrome || colourfulness < 0.02,
+            isMonochrome: scene.isMonochrome || measured.colourfulness < 0.02,
             isNightShot: scene.isNightShot,
             frameCount: frames.count,
             duration: duration(frames)
