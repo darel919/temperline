@@ -53,7 +53,11 @@ struct StabilisationTests {
     }
 
     @Test func shakeBiggerThanTheCropIsNeverMadeJerkier() async {
-        let shifts = (0..<80).map { index in (Int((24 * sin(Double(index) * 2 * .pi / 11)).rounded()), 0) }
+        let shifts = (0..<80).map { (index: Int) -> (Int, Int) in
+            let phase: Double = Double(index) * 2 * Double.pi / 11
+            let swing: Double = 24 * sin(phase)
+            return (Int(swing.rounded()), 0)
+        }
         let plan = StabilisationPlan(path: await path(shifts), strength: 100.0 / 3, displayAspect: 1.25)
         var steadied: [Double] = []
         for (index, shift) in shifts.enumerated() {
@@ -64,8 +68,13 @@ struct StabilisationTests {
     }
 
     private func jerk(_ positions: [Double]) -> Double {
-        let changes = (1..<positions.count - 1).map { positions[$0 + 1] - 2 * positions[$0] + positions[$0 - 1] }
-        return (changes.map { $0 * $0 }.reduce(0, +) / Double(changes.count)).squareRoot()
+        let changes = (1..<positions.count - 1).map { (index: Int) -> Double in
+            let ahead: Double = positions[index + 1] - positions[index]
+            let behind: Double = positions[index] - positions[index - 1]
+            return ahead - behind
+        }
+        let squares: Double = changes.reduce(0) { (sum: Double, change: Double) -> Double in sum + change * change }
+        return (squares / Double(changes.count)).squareRoot()
     }
 
     @Test func aFieldThatCannotBeMeasuredDoesNotStopThePan() async {

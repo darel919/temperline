@@ -15,13 +15,19 @@ struct DetailRecoveryTests {
 
     private static func picture(_ raster: Raster, scene: (Double, Double) -> Double) -> [UInt8] {
         let footprint = Double(size.width) / Double(raster.width)
-        let taps = (0..<4).map { (Double($0) + 0.5) / 4 }
-        return (0..<raster.height).flatMap { y in
-            (0..<raster.width).map { x in
-                let total = taps.reduce(0.0) { sum, down in
-                    taps.reduce(sum) { $0 + scene((Double(x) + $1) * footprint, (Double(y) + down) * footprint) }
+        let taps: [Double] = [0.125, 0.375, 0.625, 0.875]
+        return (0..<raster.height).flatMap { (y: Int) -> [UInt8] in
+            (0..<raster.width).map { (x: Int) -> UInt8 in
+                var total: Double = 0
+                for down in taps {
+                    let row: Double = (Double(y) + down) * footprint
+                    for along in taps {
+                        let column: Double = (Double(x) + along) * footprint
+                        total += scene(column, row)
+                    }
                 }
-                return UInt8(max(0, min(255, (total / 16).rounded())))
+                let average: Double = total / 16
+                return UInt8(max(0, min(255, average.rounded())))
             }
         }
     }
