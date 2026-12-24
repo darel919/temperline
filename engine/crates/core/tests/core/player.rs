@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use temperline_analysis::SizeSetting;
@@ -9,7 +10,7 @@ use temperline_core::{
 };
 use temperline_gpu::CpuBackend;
 use temperline_model::DisplayShape;
-use temperline_model::Rational;
+use temperline_model::{Raster, Rational};
 
 use crate::support::{Scratch, analysis_of, clip, recording, small_output};
 
@@ -114,4 +115,31 @@ fn stabilisation_waits_for_motion_measured_for_the_same_picture() {
     };
     assert_eq!((small.width, small.height), (192, height));
     assert_eq!(small.rgba.len(), 192 * height * 4);
+}
+
+#[test]
+fn a_failed_render_rebuilds_the_engines_on_the_next_configure() {
+    let scratch = Scratch::new();
+    let recording = recording(&[clip(&scratch.0, "tape", 1)]).unwrap();
+    let mut analysis = analysis_of(&recording);
+    analysis.info.raster = Raster::new(352, 288);
+    let settings = ClipSettings::default();
+    let settings = PlayerSettings {
+        analysis: &analysis,
+        clip: &settings,
+        output: small_output(),
+        full_quality: false,
+    };
+    let backends = Cell::new(0);
+    let mut player = Player::new(recording.clone(), || {
+        backends.set(backends.get() + 1);
+        Ok(CpuBackend::new())
+    });
+    assert!(player.configure(settings).unwrap().rebuilt);
+    assert!(!player.configure(settings).unwrap().rebuilt);
+    assert!(block_on(player.still(Rational::ZERO)).is_err());
+    let first = backends.get();
+    assert!(block_on(player.still(Rational::ZERO)).is_err());
+    assert!(backends.get() > first);
+    assert!(player.configure(settings).unwrap().rebuilt);
 }

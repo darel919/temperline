@@ -192,6 +192,7 @@ impl<B: FilterBackend> VideoEngine<B> {
                 grain,
             };
             let index = restoration.restore(&mut self.backend, self.output.refs(), &input);
+            self.last = self.last.filter(|(last, _)| last.restored != Some(index));
             selection.restored = Some(index);
         }
         Ok(selection)

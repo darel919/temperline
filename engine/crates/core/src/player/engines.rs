@@ -9,6 +9,7 @@ use temperline_gpu::{DetailLevel, EngineConfiguration, EngineError, FilterBacken
 use temperline_model::ClipInfo;
 
 use super::PlayerSettings;
+use crate::CoreError;
 
 pub(super) struct Shared {
     pub colour: Arc<Mutex<ColourTableCache>>,
@@ -50,6 +51,7 @@ impl Wanted {
 
 pub(super) struct Engines<B: FilterBackend> {
     pub wanted: Wanted,
+    pub failed: bool,
     pub playing: VideoEngine<B>,
     still: Option<VideoEngine<B>>,
     pub original: VideoEngine<B>,
@@ -73,10 +75,16 @@ impl<B: FilterBackend> Engines<B> {
         };
         Ok(Self {
             wanted,
+            failed: false,
             playing,
             still,
             original: VideoEngine::new(backend()?, plain)?,
         })
+    }
+
+    pub(super) fn noting<T>(&mut self, outcome: Result<T, CoreError>) -> Result<T, CoreError> {
+        self.failed |= matches!(outcome, Err(CoreError::Engine(_)));
+        outcome
     }
 
     pub(super) fn paused(&mut self) -> &mut VideoEngine<B> {

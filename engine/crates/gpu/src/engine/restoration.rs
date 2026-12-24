@@ -112,3 +112,63 @@ impl<I> Restoration<I> {
         [self.upscaled.as_ref().unwrap_or(luma), cb, cr]
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/support/footage.rs"]
+mod footage;
+
+#[cfg(test)]
+mod tests {
+    use std::future::Future;
+    use std::pin::pin;
+    use std::task::{Context, Poll, Waker};
+
+    use temperline_model::ScanType;
+
+    use super::footage::{PAL, chart, frame_period};
+    use super::*;
+    use crate::{CpuBackend, DetailLevel, VideoEngine};
+
+    fn now<F: Future>(future: F) -> F::Output {
+        let mut context = Context::from_waker(Waker::noop());
+        match pin!(future).poll(&mut context) {
+            Poll::Ready(value) => value,
+            Poll::Pending => panic!("the CPU backend never waits"),
+        }
+    }
+
+    #[test]
+    fn a_reused_picture_is_never_shown_again() -> Result<(), EngineError> {
+        let raster = PAL;
+        let mut engine = VideoEngine::new(
+            CpuBackend::new(),
+            EngineConfiguration {
+                source: raster,
+                output: raster,
+                scan: ScanType::TopFirst,
+                ten_bit: false,
+                detail: DetailLevel::Off,
+                draft: false,
+                remaster: true,
+            },
+        )?;
+        let held = Restoration::new(&mut engine.backend, &engine.configuration)?.pictures;
+        if let Some(restoration) = &mut engine.restoration {
+            restoration.pictures.extend(held);
+        }
+        let input = chart(raster, 16, 3);
+        for frame in &input[..8] {
+            now(engine.process(frame, frame_period(), None))?;
+        }
+        let shown = now(engine.render_last_again())?;
+        engine.reset();
+        for frame in &input[8..] {
+            if !now(engine.process(frame, frame_period(), None))?.is_empty() {
+                break;
+            }
+            let again = now(engine.render_last_again())?;
+            assert!(again.is_none() || again == shown);
+        }
+        Ok(())
+    }
+}

@@ -94,11 +94,9 @@ where
         let rebuilt = self
             .engines
             .as_ref()
-            .is_none_or(|engines| engines.wanted != wanted);
+            .is_none_or(|engines| engines.failed || engines.wanted != wanted);
         if rebuilt {
-            self.playback = None;
-            self.engines = None;
-            self.engines = Some(Engines::new(wanted, &mut self.backend, &self.shared)?);
+            self.rebuild(wanted)?;
         }
         let strength = settings.clip.stabilisation.unwrap_or(0.0);
         self.prepared = Some(Prepared { info, strength });
@@ -109,6 +107,13 @@ where
         })
     }
 
+    fn rebuild(&mut self, wanted: Wanted) -> Result<(), CoreError> {
+        self.playback = None;
+        self.engines = None;
+        self.engines = Some(Engines::new(wanted, &mut self.backend, &self.shared)?);
+        Ok(())
+    }
+
     pub fn set_motion(&mut self, motion: Arc<StoredMotion>) -> bool {
         self.motion = Some(motion);
         self.stabilise()
@@ -117,13 +122,18 @@ where
     pub async fn still(&mut self, time: Rational) -> Result<Still, CoreError> {
         let period = self.frame_period()?;
         self.playback = None;
+        if let Some(engines) = self.engines.as_ref().filter(|engines| engines.failed) {
+            self.rebuild(engines.wanted)?;
+        }
         let engines = self.engines.as_mut().ok_or(CoreError::NoFrames)?;
-        still::render(&self.recording, engines, time, period).await
+        let outcome = still::render(&self.recording, engines, time, period).await;
+        engines.noting(outcome)
     }
 
     pub async fn refresh(&mut self, time: Rational) -> Result<Still, CoreError> {
         let engines = self.engines.as_mut().ok_or(CoreError::NoFrames)?;
-        match engines.paused().render_last_again().await? {
+        let outcome = engines.paused().render_last_again().await;
+        match engines.noting(outcome.map_err(CoreError::from))? {
             Some(after) => Ok(Still {
                 before: None,
                 after: Some(after),
@@ -142,7 +152,8 @@ where
         let period = self.frame_period()?;
         let engines = self.engines.as_mut().ok_or(CoreError::NoFrames)?;
         let playback = self.playback.as_mut().ok_or(CoreError::NoFrames)?;
-        playback.step(engines, period).await
+        let outcome = playback.step(engines, period).await;
+        engines.noting(outcome)
     }
 
     pub fn next_audio(
