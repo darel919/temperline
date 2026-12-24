@@ -2,8 +2,8 @@
 
 use super::planes::{Layer, MAXIMUM_REFERENCES, PYRAMID_LEVELS, PlaneSet, vector_image};
 use crate::{
-    Channels, EngineError, FilterBackend, FusionParameters, FusionReference, SearchMode,
-    SearchParameters,
+    Channels, EngineError, FilterBackend, FusionInput, FusionParameters, FusionReference,
+    SearchMode, SearchParameters,
 };
 
 const PENALTY: f32 = 0.0004;
@@ -103,29 +103,48 @@ impl<I> MotionWorkspace<I> {
         kept: Option<&[I]>,
         output: &mut PlaneSet<I>,
     ) {
-        for (index, (known, target)) in guess.planes.iter().zip(&mut output.planes).enumerate() {
-            let inputs: Vec<_> = references
-                .iter()
-                .enumerate()
-                .filter_map(|(slot, reference)| {
-                    let vectors = match kept {
-                        Some(images) => images.get(slot)?,
-                        None => self.levels.get(slot)?.first()?,
-                    };
-                    Some(FusionReference {
-                        plane: &reference.layer.set.planes[index],
-                        vectors,
-                        parity: reference.parity,
-                        distance: reference.distance,
-                        weight: distance_weight(reference.distance),
-                    })
-                })
-                .collect();
-            let fused = &mut self.fused[index.min(1)];
-            backend.fuse(known, &inputs, &fusion_parameters(parity, index), fused);
-            backend.comb_check(fused, known, parity, COMB_THRESHOLD, target);
-        }
+        let levels = &self.levels;
+        let inputs: [Vec<_>; 3] =
+            std::array::from_fn(|index| inputs(levels, index, references, kept));
+        let [luma, cb, cr] = &mut output.planes;
+        let [full, half] = &mut self.fused;
+        let input = |index: usize| FusionInput {
+            guess: &guess.planes[index],
+            references: &inputs[index],
+        };
+        backend.deinterlace(&input(0), &fusion_parameters(parity, 0), full, luma);
+        backend.deinterlace_pair(
+            &[input(1), input(2)],
+            &fusion_parameters(parity, 1),
+            half,
+            [cb, cr],
+        );
     }
+}
+
+fn inputs<'a, I>(
+    levels: &'a [Vec<I>],
+    plane: usize,
+    references: &'a [Reference<'a, I>],
+    kept: Option<&'a [I]>,
+) -> Vec<FusionReference<'a, I>> {
+    references
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, reference)| {
+            let vectors = match kept {
+                Some(images) => images.get(slot)?,
+                None => levels.get(slot)?.first()?,
+            };
+            Some(FusionReference {
+                plane: &reference.layer.set.planes[plane],
+                vectors,
+                parity: reference.parity,
+                distance: reference.distance,
+                weight: distance_weight(reference.distance),
+            })
+        })
+        .collect()
 }
 
 fn level_parameters(level: usize) -> SearchParameters {
@@ -155,5 +174,6 @@ fn fusion_parameters(parity: usize, plane: usize) -> FusionParameters {
         block_sigma: 0.022,
         local_sigma: 0.12,
         spatial_weight: 0.006,
+        comb_threshold: COMB_THRESHOLD,
     }
 }

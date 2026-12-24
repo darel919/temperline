@@ -154,9 +154,10 @@ struct FrameTally {
         chromaCount += 1
         if magnitude < 12, value >= 16 {
             let offset = SIMD2(blue, red)
-            if value < 85 {
+            let level = ToneMath.displayed(Float(value) / 255)
+            if level < 1.0 / 3 {
                 shadow.add(offset)
-            } else if value > 170 {
+            } else if level > 2.0 / 3 {
                 highlight.add(offset)
             } else {
                 mid.add(offset)

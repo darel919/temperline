@@ -40,10 +40,17 @@ struct MovieWriter {
         writer.startSession(atSourceTime: .zero)
     }
 
+#if TEMPERLINE_RUST_ENGINE
+    private static let prioritisesEncodingSpeed = true
+#else
+    private static let prioritisesEncodingSpeed = false
+#endif
+
     private static func videoSettings(_ configuration: EngineConfiguration, format: VideoFormat) -> [String: Any] {
         let isHEVC = format == .hevc
         let compression: [String: Any] = [
             AVVideoQualityKey: isHEVC ? hevcQuality : h264Quality,
+            kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String: prioritisesEncodingSpeed,
             AVVideoMaxKeyFrameIntervalDurationKey: 0.5,
             AVVideoProfileLevelKey: isHEVC
                 ? kVTProfileLevel_HEVC_Main10_AutoLevel as String : AVVideoProfileLevelH264HighAutoLevel,

@@ -2,6 +2,8 @@
 
 use std::ops::{Add, Div, Mul, Sub};
 
+use super::super::image::clamp_index;
+
 #[derive(Clone, Copy)]
 pub struct F4([f32; 4]);
 
@@ -111,5 +113,13 @@ impl F4 {
 
     pub fn deinterleave(values: &[f32; 16]) -> [Self; 4] {
         std::array::from_fn(|i| Self(std::array::from_fn(|j| values[j * 4 + i])))
+    }
+
+    pub fn neighbours(self, length: usize) -> [[usize; 4]; 2] {
+        let index = self.0.map(|value| value.floor() as isize);
+        [
+            index.map(|index| clamp_index(index, length)),
+            index.map(|index| clamp_index(index.saturating_add(1), length)),
+        ]
     }
 }

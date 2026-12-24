@@ -73,3 +73,16 @@ fn lanes_move_values_like_scalar_code() {
     scalar::F4::load(&SAMPLES[0]).store(&mut stored[1]);
     assert_eq!(stored[0], stored[1]);
 }
+
+#[test]
+fn neighbour_indices_clamp_like_scalar_code() {
+    let extremes = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 2.0e19];
+    for values in SAMPLES.into_iter().chain([extremes]) {
+        for length in [1, 2, 9, 720] {
+            assert_eq!(
+                F4::new(values).neighbours(length),
+                scalar::F4::new(values).neighbours(length)
+            );
+        }
+    }
+}

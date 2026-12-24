@@ -15,6 +15,10 @@ impl ToneMath {
         curved + (Self::smoothstep(curved) - curved) * strength
     }
 
+    pub fn displayed(level: f32) -> f32 {
+        ((level * 255.0 - 16.0) / 219.0).clamp(0.0, 1.0)
+    }
+
     pub fn offset_luma(luma: f32, black: f32, white: f32) -> f32 {
         luma + (black + (white - black) * luma) / 255.0
     }

@@ -46,6 +46,19 @@ struct SameEventMatchingTests {
         #expect(abs(result[1].correction.steps[0].black - (-1.8)) < 0.01)
     }
 
+    @Test func matchingClipsKeepTheirToneAndColour() {
+        let values = ColourValues(gamma: 0.9, contrast: 1.1, colour: 1.2)
+        let same = EventClip(
+            correction: ShotCorrection(steps: [values], confidence: 1, reason: []),
+            recordedAt: base,
+            sceneKind: .daylight
+        )
+        let result = SameEventMatching.harmonize([same, same, same])[0].correction.steps[0]
+        #expect(abs(result.gamma - 0.9) < 0.001)
+        #expect(abs(result.contrast - 1.1) < 0.001)
+        #expect(abs(result.colour - 1.2) < 0.001)
+    }
+
     private func clip(black: Float, minutes: Double, kind: SceneKind) -> EventClip {
         EventClip(
             correction: ShotCorrection(steps: [ColourValues(black: black)], confidence: 1, reason: []),

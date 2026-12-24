@@ -15,10 +15,10 @@ constant int samplesPerSide = 8;
 constant int sampleColumns = 4;
 
 struct Block {
-    float values[32];
+    half values[32];
 };
 
-static inline Block loadBlock(texture2d<float, access::sample> current, float2 origin) {
+static inline Block loadBlock(texture2d<half, access::sample> current, float2 origin) {
     Block block;
     for (int row = 0; row < samplesPerSide; row++) {
         for (int column = 0; column < sampleColumns; column++) {
@@ -29,24 +29,24 @@ static inline Block loadBlock(texture2d<float, access::sample> current, float2 o
     return block;
 }
 
-static inline float blockError(
-    thread const Block &block, texture2d<float, access::sample> reference, float2 origin, float2 vector)
+static inline half blockError(
+    thread const Block &block, texture2d<half, access::sample> reference, float2 origin, float2 vector)
 {
-    float sum = 0;
+    half sum = 0;
     for (int row = 0; row < samplesPerSide; row++) {
         for (int column = 0; column < sampleColumns; column++) {
             float2 position = origin + float2(column * 4 + 2 * (row & 1), row * 2) + 0.5 + vector;
-            sum += fabs(block.values[row * sampleColumns + column] - reference.sample(bilinear, position).r);
+            sum += abs(block.values[row * sampleColumns + column] - reference.sample(bilinear, position).r);
         }
     }
-    return sum / 32.0;
+    return sum / 32.0h;
 }
 
 kernel void searchMotion(
-    texture2d<float, access::sample> current [[texture(0)]],
-    texture2d<float, access::sample> reference [[texture(1)]],
-    texture2d<float, access::read> seeds [[texture(2)]],
-    texture2d<float, access::write> vectors [[texture(3)]],
+    texture2d<half, access::sample> current [[texture(0)]],
+    texture2d<half, access::sample> reference [[texture(1)]],
+    texture2d<half, access::read> seeds [[texture(2)]],
+    texture2d<half, access::write> vectors [[texture(3)]],
     constant SearchParameters &parameters [[buffer(0)]],
     uint2 id [[thread_position_in_grid]])
 {
@@ -62,10 +62,10 @@ kernel void searchMotion(
         int2 base = parameters.mode == 1 ? int2(id) / 2 : int2(id);
         float scale = parameters.mode == 1 ? 2.0 : 1.0;
         const int2 offsets[5] = { int2(0, 0), int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1) };
-        predicted = seeds.read(uint2(clamp(base, int2(0), limit))).xy * scale;
+        predicted = float2(seeds.read(uint2(clamp(base, int2(0), limit))).xy) * scale;
         float2 tried[5];
         for (int index = 0; index < 5; index++) {
-            float2 candidate = seeds.read(uint2(clamp(base + offsets[index], int2(0), limit))).xy * scale;
+            float2 candidate = float2(seeds.read(uint2(clamp(base + offsets[index], int2(0), limit))).xy) * scale;
             if (parameters.mode == 1) { candidate = round(candidate); }
             bool repeated = all(candidate == best);
             for (int earlier = 0; earlier < index; earlier++) { repeated = repeated || all(candidate == tried[earlier]); }
@@ -106,5 +106,5 @@ kernel void searchMotion(
             iteration = parameters.integerSteps - 1;
         }
     }
-    vectors.write(float4(best, matched, 0), id);
+    vectors.write(half4(float4(best, matched, 0)), id);
 }

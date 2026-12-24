@@ -76,7 +76,9 @@ impl F4 {
 
     #[inline(always)]
     pub fn round(self) -> Self {
-        Self::new(self.array().map(f32::round))
+        let below_half = f32x4_splat(0.5f32.next_down());
+        let sign = v128_and(self.0, u32x4_splat(1 << 31));
+        Self(f32x4_trunc(f32x4_add(self.0, v128_or(below_half, sign))))
     }
 
     #[inline(always)]
@@ -135,5 +137,22 @@ impl F4 {
     pub fn deinterleave(values: &[f32; 16]) -> [Self; 4] {
         let (rows, _) = values.as_chunks::<4>();
         Self::transpose([0, 1, 2, 3].map(|row| Self::load(&rows[row])))
+    }
+
+    #[inline(always)]
+    pub fn neighbours(self, length: usize) -> [[usize; 4]; 2] {
+        let last = i32x4_splat(i32::try_from(length.saturating_sub(1)).unwrap_or(i32::MAX));
+        let first = i32x4_splat(0);
+        let index = i32x4_min(i32x4_trunc_sat_f32x4(f32x4_floor(self.0)), last);
+        let next = i32x4_min(i32x4_add(index, i32x4_splat(1)), last);
+        [index, next].map(|value| {
+            let value = i32x4_max(value, first);
+            [
+                i32x4_extract_lane::<0>(value) as usize,
+                i32x4_extract_lane::<1>(value) as usize,
+                i32x4_extract_lane::<2>(value) as usize,
+                i32x4_extract_lane::<3>(value) as usize,
+            ]
+        })
     }
 }

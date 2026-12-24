@@ -19,9 +19,10 @@ use objc2_core_video::{
 use objc2_video_toolbox::{
     VTCompressionSession, VTSessionCopyProperty, VTSessionSetProperty,
     kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ExpectedFrameRate,
-    kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, kVTCompressionPropertyKey_ProfileLevel,
-    kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
-    kVTCompressionPropertyKey_TransferFunction,
+    kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration,
+    kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+    kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_Quality,
+    kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction,
     kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
     kVTCompressionPropertyKey_YCbCrMatrix, kVTProfileLevel_H264_High_AutoLevel,
     kVTProfileLevel_HEVC_Main_AutoLevel, kVTProfileLevel_HEVC_Main10_AutoLevel,
@@ -87,6 +88,10 @@ impl Session {
             )?;
             self.set(kVTCompressionPropertyKey_ExpectedFrameRate, &rate)?;
             self.set(kVTCompressionPropertyKey_RealTime, CFBoolean::new(false))?;
+            self.set(
+                kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+                CFBoolean::new(true),
+            )?;
             self.set(kVTCompressionPropertyKey_ColorPrimaries, primaries)?;
             self.set(
                 kVTCompressionPropertyKey_TransferFunction,

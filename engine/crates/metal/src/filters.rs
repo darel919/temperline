@@ -5,7 +5,7 @@ use std::future::{Future, ready};
 use objc2_metal::MTLPixelFormat;
 use temperline_colour::ColourTable;
 use temperline_gpu::{
-    Channels, DetailObservation, EngineError, FilterBackend, FusionParameters, FusionReference,
+    Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
     PlaneKind, ResidualParameters, ScaleParameters, SearchMode, SearchParameters, SteadyReference,
     StoredPlanes, WarpParameters,
 };
@@ -18,12 +18,65 @@ use crate::parameters::Parameters;
 use crate::{MetalBackend, MetalPending};
 
 const REFERENCES: usize = 6;
+const PAIR: usize = 2;
 const OBSERVATIONS: usize = 7;
 const PIPELINE_DEPTH: usize = 4;
 const LARGEST_SIDE: usize = 16384;
 
 fn parity(value: usize) -> Parameters {
     Parameters::new().int(value as i32)
+}
+
+impl MetalBackend {
+    fn fuse_planes<const PLANES: usize>(
+        &mut self,
+        kernel: Kernel,
+        inputs: [&FusionInput<'_, MetalImage>; PLANES],
+        settings: &FusionParameters,
+        targets: [&mut MetalImage; PLANES],
+    ) {
+        let Some(first) = inputs.first() else {
+            return;
+        };
+        let count = first.references.len().min(REFERENCES);
+        let references = &first.references[..count];
+        let values = Parameters::new()
+            .int(settings.parity as i32)
+            .int(count as i32)
+            .floats(&[
+                settings.plane_scale,
+                settings.block_sigma,
+                settings.local_sigma,
+                settings.spatial_weight,
+                settings.comb_threshold,
+            ])
+            .ints::<REFERENCES>(references.iter().map(|item| item.parity as i32))
+            .slots::<REFERENCES>(references.iter().map(|item| item.weight))
+            .ints::<REFERENCES>(references.iter().map(|item| item.distance));
+        let dummy = self.dummy.clone();
+        let mut binds = [Read(&dummy); 2 * PAIR + PAIR * REFERENCES + REFERENCES];
+        let vectors_at = 2 * PLANES + PLANES * REFERENCES;
+        for (plane, (input, target)) in inputs.iter().zip(&targets).enumerate() {
+            binds[plane] = Read(&input.guess.texture);
+            binds[PLANES + plane] = Write(&target.texture);
+            for slot in 0..REFERENCES {
+                let item = input.references.get(slot);
+                binds[2 * PLANES + slot * PLANES + plane] =
+                    Read(item.map_or(&input.guess.texture, |item| &item.plane.texture));
+            }
+        }
+        for (slot, item) in references.iter().enumerate() {
+            binds[vectors_at + slot] = Read(&item.vectors.texture);
+        }
+        if let Some(grid) = targets.first() {
+            self.dispatch(
+                kernel,
+                &binds[..vectors_at + REFERENCES],
+                values,
+                &grid.texture,
+            );
+        }
+    }
 }
 
 impl FilterBackend for MetalBackend {
@@ -139,55 +192,25 @@ impl FilterBackend for MetalBackend {
         self.dispatch(Kernel::Search, &binds, values, &vectors.texture);
     }
 
-    fn fuse(
+    fn deinterlace(
         &mut self,
-        guess: &MetalImage,
-        references: &[FusionReference<'_, MetalImage>],
+        input: &FusionInput<'_, MetalImage>,
         settings: &FusionParameters,
+        _scratch: &mut MetalImage,
         target: &mut MetalImage,
     ) {
-        let references = &references[..references.len().min(REFERENCES)];
-        let values = Parameters::new()
-            .int(settings.parity as i32)
-            .int(references.len() as i32)
-            .floats(&[
-                settings.plane_scale,
-                settings.block_sigma,
-                settings.local_sigma,
-                settings.spatial_weight,
-            ])
-            .ints::<REFERENCES>(references.iter().map(|item| item.parity as i32))
-            .slots::<REFERENCES>(references.iter().map(|item| item.weight))
-            .ints::<REFERENCES>(references.iter().map(|item| item.distance));
-        let dummy = self.dummy.clone();
-        let mut binds = [Read(&dummy); 2 + 2 * REFERENCES];
-        binds[0] = Read(&guess.texture);
-        binds[1] = Write(&target.texture);
-        for slot in 0..REFERENCES {
-            let item = references.get(slot);
-            binds[2 + slot] = Read(item.map_or(&guess.texture, |item| &item.plane.texture));
-            if let Some(item) = item {
-                binds[2 + REFERENCES + slot] = Read(&item.vectors.texture);
-            }
-        }
-        self.dispatch(Kernel::Fuse, &binds, values, &target.texture);
+        self.fuse_planes(Kernel::Fuse, [input], settings, [target]);
     }
 
-    fn comb_check(
+    fn deinterlace_pair(
         &mut self,
-        fused: &MetalImage,
-        guess: &MetalImage,
-        field: usize,
-        threshold: f32,
-        target: &mut MetalImage,
+        inputs: &[FusionInput<'_, MetalImage>; 2],
+        settings: &FusionParameters,
+        _scratch: &mut MetalImage,
+        targets: [&mut MetalImage; 2],
     ) {
-        let binds = [
-            Read(&fused.texture),
-            Read(&guess.texture),
-            Write(&target.texture),
-        ];
-        let values = parity(field).float(threshold);
-        self.dispatch(Kernel::CombCheck, &binds, values, &target.texture);
+        let [first, second] = inputs;
+        self.fuse_planes(Kernel::FusePair, [first, second], settings, targets);
     }
 
     fn calm_colour(

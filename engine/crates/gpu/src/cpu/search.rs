@@ -39,17 +39,19 @@ impl<'a> Block<'a> {
         }
     }
 
-    fn error(&self, vector: Vector) -> f32 {
+    fn error(&self, vector: Vector, penalised: f32, limit: f32) -> f32 {
         let whole = [vector[0].floor(), vector[1].floor()];
         let fraction = [vector[0] - whole[0], vector[1] - whole[1]];
         let x = self.origin[0] + whole[0] as isize;
         let y = self.origin[1] + whole[1] as isize;
         let sum = if self.inside(x, y) {
-            self.inner_sum(x as usize, y as usize, fraction)
+            self.inner_sum(x as usize, y as usize, fraction, |sum| {
+                sum / 32.0 + penalised >= limit
+            })
         } else {
             self.edge_sum(x, y, fraction)
         };
-        sum / 32.0
+        sum / 32.0 + penalised
     }
 
     fn inside(&self, x: isize, y: isize) -> bool {
@@ -59,7 +61,14 @@ impl<'a> Block<'a> {
             && y + 16 <= self.reference.height as isize
     }
 
-    fn inner_sum(&self, x: usize, y: usize, fraction: Vector) -> f32 {
+    #[inline(always)]
+    fn inner_sum(
+        &self,
+        x: usize,
+        y: usize,
+        fraction: Vector,
+        hopeless: impl Fn(f32) -> bool,
+    ) -> f32 {
         let width = self.reference.width;
         let data = &self.reference.data;
         let (across, down) = (F4::splat(fraction[0]), F4::splat(fraction[1]));
@@ -85,6 +94,9 @@ impl<'a> Block<'a> {
             let errors = (F4::load(expected) - upper.mix(lower, down)).abs();
             for error in errors.array() {
                 sum += error;
+            }
+            if row % 2 == 1 && hopeless(sum) {
+                break;
             }
         }
         sum
@@ -122,7 +134,7 @@ struct Search<'a> {
 impl Search<'_> {
     fn consider(&mut self, candidate: Vector) {
         let away = (candidate[0] - self.predicted[0]).hypot(candidate[1] - self.predicted[1]);
-        let error = self.block.error(candidate) + self.penalty * away;
+        let error = self.block.error(candidate, self.penalty * away, self.error);
         if error < self.error {
             self.error = error;
             self.best = candidate;
@@ -153,20 +165,29 @@ impl Search<'_> {
 
     fn walk(&mut self, parameters: &SearchParameters) {
         let mut step = 1.0;
+        let mut previous = self.best;
+        let mut stuck = false;
         for iteration in 0..parameters.integer_steps + parameters.fractional_steps {
             if self.error <= SETTLED {
                 break;
             }
             if iteration >= parameters.integer_steps {
                 step *= 0.5;
+            } else if stuck {
+                continue;
             }
             let centre = self.best;
             for direction in RING {
-                self.consider([
+                let candidate = [
                     centre[0] + direction[0] * step,
                     centre[1] + direction[1] * step,
-                ]);
+                ];
+                if candidate != previous {
+                    self.consider(candidate);
+                }
             }
+            stuck = self.best == centre;
+            previous = centre;
         }
     }
 }
@@ -182,7 +203,7 @@ pub(super) fn search_motion(
         for (column, texel) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let origin = [column as isize * 8 - 4, row as isize * 8 - 4];
             let block = Block::load(current, reference, origin);
-            let error = block.error([0.0, 0.0]);
+            let error = block.error([0.0, 0.0], 0.0, f32::INFINITY);
             let mut search = Search {
                 block,
                 predicted: [0.0, 0.0],
@@ -195,7 +216,8 @@ pub(super) fn search_motion(
             }
             search.walk(parameters);
             let [x, y] = search.best;
-            texel.copy_from_slice(&[x, y, search.block.error(search.best), 0.0]);
+            let matched = search.block.error(search.best, 0.0, f32::INFINITY);
+            texel.copy_from_slice(&[x, y, matched, 0.0]);
         }
     });
 }

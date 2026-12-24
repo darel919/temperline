@@ -9,7 +9,7 @@ use crate::vec2::Vec2;
 pub fn transform(input: Triple, values: &ColourValues) -> Triple {
     let rgb = spaces::ycbcr_to_rgb(input);
     let linear = linear_rgb(rgb);
-    let balanced = apply_balance(linear, input[0], values);
+    let balanced = apply_balance(linear, ToneMath::displayed(input[0]), values);
     let encoded = gamma_rgb(balanced);
     let toned = ToneMath::tone(
         spaces::luma(encoded),
@@ -59,7 +59,8 @@ fn gains(tint: Vec2) -> Triple {
     if tint.magnitude() <= 0.0 {
         return [1.0; 3];
     }
-    let cast = spaces::ycbcr_to_rgb([0.5, 0.5 + tint.x, 0.5 + tint.y]);
+    let neutral = 128.0 / 255.0;
+    let cast = spaces::ycbcr_to_rgb([0.5, neutral + tint.x, neutral + tint.y]);
     let cast_linear = linear_rgb(cast);
     let mean = ((cast_linear[0] + cast_linear[1] + cast_linear[2]) / 3.0).max(0.0001);
     cast_linear.map(|channel| (mean / channel.max(0.0001)).clamp(0.35, 2.8))

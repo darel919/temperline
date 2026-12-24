@@ -169,6 +169,35 @@ impl Commands {
                 },
             );
         });
+        if std::env::var_os("TPROF").is_some() {
+            let Some(open) = self.open.take() else { return; };
+            open.encoder.endEncoding();
+            let started = std::time::Instant::now();
+            open.buffer.commit();
+            open.buffer.waitUntilCompleted();
+            let _ = started;
+            let (from, to): (f64, f64) = unsafe {
+                (objc2::msg_send![&*open.buffer, GPUStartTime], objc2::msg_send![&*open.buffer, GPUEndTime])
+            };
+            let spent = to - from;
+            static TOTAL: std::sync::Mutex<Vec<(usize, f64, usize)>> = std::sync::Mutex::new(Vec::new());
+            let mut total = TOTAL.lock().unwrap_or_else(|e| e.into_inner());
+            let key = kernel as usize;
+            match total.iter_mut().find(|item| item.0 == key) {
+                Some(item) => { item.1 += spent; item.2 += 1; }
+                None => total.push((key, spent, 1)),
+            }
+            let calls: usize = total.iter().map(|i| i.2).sum();
+            if calls % 2000 == 0 {
+                let line: Vec<String> = total.iter().map(|i| format!("{}={:.3}", Kernel::NAMES[i.0], i.1)).collect();
+                let all: f64 = total.iter().map(|i| i.1).sum();
+                eprintln!("PROF {calls} total={all:.3} {}", line.join(" "));
+            }
+            self.in_flight.push_back((self.serial, open.buffer));
+            self.serial += 1;
+            self.read.clear();
+            self.written.clear();
+        }
     }
 
     pub fn submit(&mut self) {

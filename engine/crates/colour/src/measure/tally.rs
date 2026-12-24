@@ -2,6 +2,7 @@
 
 use super::margins::Margins;
 use crate::frame_layout::{at_or_zero, is_well_formed};
+use crate::tone::ToneMath;
 use crate::vec2::Vec2;
 use temperline_model::VideoFrame;
 
@@ -133,9 +134,10 @@ impl FrameTally {
     }
 
     fn tint_band(&mut self, value: u8) -> &mut TintTally {
-        if value < 85 {
+        let level = ToneMath::displayed(f32::from(value) / 255.0);
+        if level < 1.0 / 3.0 {
             &mut self.shadow
-        } else if value > 170 {
+        } else if level > 2.0 / 3.0 {
             &mut self.highlight
         } else {
             &mut self.mid

@@ -52,6 +52,12 @@ pub struct FusionParameters {
     pub block_sigma: f32,
     pub local_sigma: f32,
     pub spatial_weight: f32,
+    pub comb_threshold: f32,
+}
+
+pub struct FusionInput<'a, I> {
+    pub guess: &'a I,
+    pub references: &'a [FusionReference<'a, I>],
 }
 
 pub struct FusionReference<'a, I> {
@@ -145,20 +151,51 @@ pub trait FilterBackend {
 
     fn fuse(
         &mut self,
-        guess: &Self::Image,
-        references: &[FusionReference<'_, Self::Image>],
-        parameters: &FusionParameters,
-        target: &mut Self::Image,
-    );
+        _guess: &Self::Image,
+        _references: &[FusionReference<'_, Self::Image>],
+        _parameters: &FusionParameters,
+        _target: &mut Self::Image,
+    ) {
+    }
 
     fn comb_check(
         &mut self,
-        fused: &Self::Image,
-        guess: &Self::Image,
-        parity: usize,
-        threshold: f32,
+        _fused: &Self::Image,
+        _guess: &Self::Image,
+        _parity: usize,
+        _threshold: f32,
+        _target: &mut Self::Image,
+    ) {
+    }
+
+    fn deinterlace(
+        &mut self,
+        input: &FusionInput<'_, Self::Image>,
+        parameters: &FusionParameters,
+        scratch: &mut Self::Image,
         target: &mut Self::Image,
-    );
+    ) {
+        self.fuse(input.guess, input.references, parameters, scratch);
+        self.comb_check(
+            scratch,
+            input.guess,
+            parameters.parity,
+            parameters.comb_threshold,
+            target,
+        );
+    }
+
+    fn deinterlace_pair(
+        &mut self,
+        inputs: &[FusionInput<'_, Self::Image>; 2],
+        parameters: &FusionParameters,
+        scratch: &mut Self::Image,
+        targets: [&mut Self::Image; 2],
+    ) {
+        for (input, target) in inputs.iter().zip(targets) {
+            self.deinterlace(input, parameters, scratch, target);
+        }
+    }
 
     fn calm_colour(
         &mut self,

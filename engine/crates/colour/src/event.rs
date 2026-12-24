@@ -68,7 +68,12 @@ fn average_values(values: &[ColourValues]) -> ColourValues {
     if values.is_empty() {
         return ColourValues::default();
     }
-    let mut total = ColourValues::default();
+    let mut total = ColourValues {
+        gamma: 0.0,
+        contrast: 0.0,
+        colour: 0.0,
+        ..ColourValues::default()
+    };
     for value in values {
         total.black += value.black;
         total.white += value.white;

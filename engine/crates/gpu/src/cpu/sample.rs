@@ -96,11 +96,8 @@ impl Axis {
                 clamp_index(index.saturating_add(1), length),
             )
         } else {
-            let index = floor.array().map(|value| value as isize);
-            Span::Each(
-                index.map(|index| clamp_index(index, length)),
-                index.map(|index| clamp_index(index.saturating_add(1), length)),
-            )
+            let [low, high] = floor.neighbours(length);
+            Span::Each(low, high)
         };
         Self {
             span,

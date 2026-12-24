@@ -20,7 +20,7 @@ kernels! {
     Downsample => "downsample",
     Search => "searchMotion",
     Fuse => "fuseFields",
-    CombCheck => "combCheck",
+    FusePair => "fuseFieldPairs",
     Calm => "calmColour",
     Steady => "steadyColour",
     Residual => "detailResidual",

@@ -22,11 +22,16 @@ fn row_pass<T: Floats>(coefficients: &[i32; 8]) -> (T, T) {
     (low, mirrored.reversed())
 }
 
-fn column_pass<T: Floats>(rows: &[(T, T); 8], row_mask: u32, output: &mut [i16; 64]) {
+#[inline(always)]
+fn column_pass<const ROWS: usize, T: Floats>(
+    rows: &[(T, T); 8],
+    row_mask: u32,
+    output: &mut [i16; 64],
+) {
     let zero = T::load(&[0.0; 4]);
     for line in 0..4 {
         let term = |row: usize, side: fn(&(T, T)) -> T| {
-            if row_mask & (1 << row) == 0 {
+            if row >= ROWS || row_mask & (1 << row) == 0 {
                 zero
             } else {
                 side(&rows[row]).scaled(BASIS[row][line])
@@ -50,7 +55,13 @@ fn transform_with<T: Floats>(input: &[i32; 64], row_mask: u32, output: &mut [i16
             rows[index] = row_pass(coefficients);
         }
     }
-    column_pass(&rows, row_mask, output);
+    if row_mask >> 2 == 0 {
+        column_pass::<2, T>(&rows, row_mask, output);
+    } else if row_mask >> 4 == 0 {
+        column_pass::<4, T>(&rows, row_mask, output);
+    } else {
+        column_pass::<8, T>(&rows, row_mask, output);
+    }
 }
 
 pub(crate) fn transform(input: &[i32; 64], row_mask: u32, output: &mut [i16; 64]) {

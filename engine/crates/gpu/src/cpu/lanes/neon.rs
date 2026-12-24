@@ -143,4 +143,26 @@ impl F4 {
         let float32x4x4_t(a, b, c, d) = unsafe { vld4q_f32(values.as_ptr()) };
         [Self(a), Self(b), Self(c), Self(d)]
     }
+
+    #[inline(always)]
+    pub fn neighbours(self, length: usize) -> [[usize; 4]; 2] {
+        let last = i32::try_from(length.saturating_sub(1)).unwrap_or(i32::MAX);
+        let mut low = [0; 4];
+        let mut high = [0; 4];
+        unsafe {
+            let index = vcvtmq_s32_f32(self.0);
+            let (first, last) = (vdupq_n_s32(0), vdupq_n_s32(last));
+            let below = vminq_s32(vmaxq_s32(index, first), last);
+            let next = vqaddq_s32(index, vdupq_n_s32(1));
+            let above = vminq_s32(vmaxq_s32(next, first), last);
+            let wide = |value: int32x4_t, out: &mut [usize; 4]| {
+                let value = vreinterpretq_u32_s32(value);
+                vst1q_u64(out.as_mut_ptr().cast(), vmovl_u32(vget_low_u32(value)));
+                vst1q_u64(out.as_mut_ptr().add(2).cast(), vmovl_high_u32(value));
+            };
+            wide(below, &mut low);
+            wide(above, &mut high);
+        }
+        [low, high]
+    }
 }

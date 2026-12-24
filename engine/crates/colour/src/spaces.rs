@@ -4,8 +4,8 @@ pub type Triple = [f32; 3];
 
 pub fn ycbcr_to_rgb(value: Triple) -> Triple {
     let luma = (value[0] * 255.0 - 16.0) / 219.0;
-    let blue = (value[1] * 255.0 - 128.0) / 112.0;
-    let red = (value[2] * 255.0 - 128.0) / 112.0;
+    let blue = (value[1] * 255.0 - 128.0) / 224.0;
+    let red = (value[2] * 255.0 - 128.0) / 224.0;
     [
         luma + 1.402 * red,
         luma - 0.344136 * blue - 0.714136 * red,
@@ -19,8 +19,8 @@ pub fn rgb_to_ycbcr(value: Triple) -> Triple {
     let red = (value[0] - luma) / 1.402;
     [
         (luma * 219.0 + 16.0) / 255.0,
-        (blue * 112.0 + 128.0) / 255.0,
-        (red * 112.0 + 128.0) / 255.0,
+        (blue * 224.0 + 128.0) / 255.0,
+        (red * 224.0 + 128.0) / 255.0,
     ]
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use crate::scene::SceneKind;
+use crate::tone::ToneMath;
 use crate::vec2::Vec2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -22,7 +23,7 @@ impl BrightnessPercentiles {
     };
 
     pub fn displayed(self) -> Self {
-        let shown = |value: f32| ((value * 255.0 - 16.0) / 219.0).clamp(0.0, 1.0);
+        let shown = ToneMath::displayed;
         Self {
             p0_5: shown(self.p0_5),
             p5: shown(self.p5),

@@ -12,8 +12,15 @@ enum LinearPCM {
         return AudioInfo(codec: .lpcm, sampleRate: rate, channels: Int(descriptor & 7) + 1, bitsPerSample: bits)
     }
 
+    static func groupSamples(_ info: AudioInfo) -> Int {
+        info.channels == 1 ? 2 : 4
+    }
+
     static func groupBytes(_ info: AudioInfo) -> Int {
-        info.bitsPerSample == 16 ? info.channels * 2 : info.channels * info.bitsPerSample / 4
+        if info.bitsPerSample == 16 { return info.channels * 2 }
+        var samples = groupSamples(info)
+        while !samples.isMultiple(of: info.channels) { samples += groupSamples(info) }
+        return samples * info.bitsPerSample / 8
     }
 
     static func unpack(_ data: ArraySlice<UInt8>, info: AudioInfo) -> [UInt8] {
@@ -23,8 +30,8 @@ enum LinearPCM {
             for index in stride(from: 0, to: output.count - 1, by: 2) { output.swapAt(index, index + 1) }
             return output
         }
-        let samples = info.channels * 2
-        let group = groupBytes(info)
+        let samples = groupSamples(info)
+        let group = samples * info.bitsPerSample / 8
         var output: [UInt8] = []
         output.reserveCapacity(bytes.count / group * samples * 3)
         for start in stride(from: 0, through: bytes.count - group, by: group) {

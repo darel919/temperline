@@ -50,7 +50,7 @@ public enum SameEventMatching {
 
     static func averageValues(_ values: [ColourValues]) -> ColourValues {
         guard !values.isEmpty else { return .identity }
-        var total = ColourValues()
+        var total = ColourValues(gamma: 0, contrast: 0, colour: 0)
         for value in values {
             total.black += value.black
             total.white += value.white

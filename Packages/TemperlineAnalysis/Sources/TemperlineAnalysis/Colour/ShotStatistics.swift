@@ -21,7 +21,7 @@ public struct BrightnessPercentiles: Sendable, Equatable, Codable {
     public static let normal = BrightnessPercentiles(p0_5: 0.03, p5: 0.08, p50: 0.45, p95: 0.9, p99_5: 0.97)
 
     var displayed: BrightnessPercentiles {
-        func shown(_ value: Float) -> Float { min(max((value * 255 - 16) / 219, 0), 1) }
+        let shown = ToneMath.displayed
         return BrightnessPercentiles(
             p0_5: shown(p0_5), p5: shown(p5), p50: shown(p50), p95: shown(p95), p99_5: shown(p99_5))
     }

@@ -2,17 +2,27 @@
 
 use super::image::{CpuImage, clamp_index};
 use super::lanes::F4;
-use super::motion_at::motion_at;
+use super::motion_at::MotionGrid;
 use super::sample::{Axis, load, store};
 use crate::DetailObservation;
 
 const CORRECTION_STEP: f32 = 1.0;
 const CAUTION: f32 = 0.5;
 
-fn contribution(observation: &DetailObservation<'_, CpuImage>, source: [F4; 2]) -> (F4, F4) {
+fn contribution(
+    observation: &DetailObservation<'_, CpuImage>,
+    source: [F4; 2],
+    grid: &mut Option<([usize; 2], MotionGrid)>,
+) -> (F4, F4) {
     let mut position = source;
     if let Some(vectors) = observation.vectors {
-        let [motion_x, motion_y, _] = motion_at(vectors, source[0], source[1]);
+        let size = [vectors.width, vectors.height];
+        let shared = match *grid {
+            Some((known, shared)) if known == size => shared,
+            _ => MotionGrid::new(vectors, source[0], source[1]),
+        };
+        *grid = Some((size, shared));
+        let [motion_x, motion_y, _] = shared.read(vectors);
         position = [position[0] + motion_x, position[1] + motion_y];
     }
     let [across, down] = position;
@@ -61,8 +71,9 @@ pub(super) fn detail_correct(
         store(out, |x| {
             let across = (F4::counting(x) + F4::splat(0.5)) / F4::splat(factor[0]);
             let (mut sum, mut total) = (F4::zero(), F4::splat(CAUTION));
+            let mut grid = None;
             for observation in observations {
-                let (weight, found) = contribution(observation, [across, down]);
+                let (weight, found) = contribution(observation, [across, down], &mut grid);
                 sum = sum + weight * found;
                 total = total + weight;
             }

@@ -120,3 +120,21 @@ fn a_three_level_cast_measures_as_three_levels() {
     assert!((statistics.mid_tint.x - 3.0 / 255.0).abs() < 0.0001);
     assert!((statistics.mid_tint.y + 2.0 / 255.0).abs() < 0.0001);
 }
+
+#[test]
+fn shadow_and_highlight_bands_split_the_displayed_range_in_thirds() {
+    let tint_of = |luma| {
+        let statistics = measure(&[frame(plane(64, 48, |_, _| luma), 131, 126, 0)]);
+        [
+            statistics.shadow_tint,
+            statistics.mid_tint,
+            statistics.highlight_tint,
+        ]
+        .map(|tint| tint != Vec2::ZERO)
+    };
+    assert_eq!(tint_of(16), [true, false, false]);
+    assert_eq!(tint_of(88), [true, false, false]);
+    assert_eq!(tint_of(89), [false, true, false]);
+    assert_eq!(tint_of(162), [false, true, false]);
+    assert_eq!(tint_of(163), [false, false, true]);
+}

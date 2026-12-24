@@ -7,8 +7,8 @@ mod engine;
 mod error;
 
 pub use backend::{
-    Channels, DetailObservation, FilterBackend, FusionParameters, FusionReference, PlaneKind,
-    ResidualParameters, ScaleParameters, SearchMode, SearchParameters, SteadyReference,
+    Channels, DetailObservation, FilterBackend, FusionInput, FusionParameters, FusionReference,
+    PlaneKind, ResidualParameters, ScaleParameters, SearchMode, SearchParameters, SteadyReference,
     StoredPlanes, WarpParameters,
 };
 pub use config::{DetailLevel, EngineConfiguration};

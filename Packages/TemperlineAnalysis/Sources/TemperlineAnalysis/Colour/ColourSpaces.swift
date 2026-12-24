@@ -6,8 +6,8 @@ import simd
 enum YCbCr {
     static func toRGB(_ value: SIMD3<Float>) -> SIMD3<Float> {
         let luma = (value.x * 255 - 16) / 219
-        let blue = (value.y * 255 - 128) / 112
-        let red = (value.z * 255 - 128) / 112
+        let blue = (value.y * 255 - 128) / 224
+        let red = (value.z * 255 - 128) / 224
         return SIMD3(
             luma + 1.402 * red,
             luma - 0.344136 * blue - 0.714136 * red,
@@ -21,8 +21,8 @@ enum YCbCr {
         let red = (value.x - luma) / 1.402
         return SIMD3(
             (luma * 219 + 16) / 255,
-            (blue * 112 + 128) / 255,
-            (red * 112 + 128) / 255
+            (blue * 224 + 128) / 255,
+            (red * 224 + 128) / 255
         )
     }
 

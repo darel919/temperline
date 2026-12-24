@@ -14,6 +14,10 @@ enum ToneMath {
         return curved + (smoothstep(curved) - curved) * strength
     }
 
+    static func displayed(_ level: Float) -> Float {
+        min(max((level * 255 - 16) / 219, 0), 1)
+    }
+
     static func offsetLuma(_ luma: Float, black: Float, white: Float) -> Float {
         luma + (black + (white - black) * luma) / 255
     }

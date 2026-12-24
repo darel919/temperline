@@ -7,7 +7,7 @@ enum ColourBake {
     static func transform(_ input: SIMD3<Float>, values: ColourValues) -> SIMD3<Float> {
         let rgb = YCbCr.toRGB(input)
         let linear = linearRGB(rgb)
-        let balanced = applyBalance(linear, luma: input.x, values: values)
+        let balanced = applyBalance(linear, luma: ToneMath.displayed(input.x), values: values)
         let encoded = gammaRGB(balanced)
         let toned = ToneMath.tone(
             YCbCr.luma(encoded),
@@ -52,7 +52,8 @@ enum ColourBake {
 
     static func gains(for tint: SIMD2<Float>) -> SIMD3<Float> {
         guard ToneMath.magnitude(tint) > 0 else { return SIMD3(repeating: 1) }
-        let cast = YCbCr.toRGB(SIMD3(0.5, 0.5 + tint.x, 0.5 + tint.y))
+        let neutral: Float = 128.0 / 255
+        let cast = YCbCr.toRGB(SIMD3(0.5, neutral + tint.x, neutral + tint.y))
         let castLinear = linearRGB(cast)
         let mean = max((castLinear.x + castLinear.y + castLinear.z) / 3, 0.0001)
         let raw = SIMD3(

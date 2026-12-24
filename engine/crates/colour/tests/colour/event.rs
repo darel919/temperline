@@ -81,3 +81,26 @@ fn cluster_average_uses_all_neighbours() {
     assert!((first_black(&result[0]) - (-6.75)).abs() < 0.01);
     assert!((first_black(&result[1]) - (-1.8)).abs() < 0.01);
 }
+
+#[test]
+fn matching_clips_keep_their_tone_and_colour() {
+    let same = EventClip {
+        correction: ShotCorrection::new(
+            vec![ColourValues {
+                gamma: 0.9,
+                contrast: 1.1,
+                colour: 1.2,
+                ..ColourValues::default()
+            }],
+            1.0,
+            ShotReason::default(),
+        ),
+        recorded_at_unix_seconds: BASE_SECONDS,
+        scene_kind: SceneKind::Daylight,
+    };
+    let result = SameEventMatching::harmonize(&[same.clone(), same.clone(), same]);
+    let values = result[0].correction.primary();
+    assert!((values.gamma - 0.9).abs() < 0.001);
+    assert!((values.contrast - 1.1).abs() < 0.001);
+    assert!((values.colour - 1.2).abs() < 0.001);
+}

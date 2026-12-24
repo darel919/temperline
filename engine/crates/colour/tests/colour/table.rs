@@ -218,3 +218,43 @@ fn amount_scales_the_automatic_correction() {
     assert!(half_shift > 0.0);
     assert!(half_shift < full_shift);
 }
+
+#[test]
+fn a_negligible_correction_keeps_saturated_colours() {
+    let values = ColourValues {
+        contrast: 1.0001,
+        ..ColourValues::default()
+    };
+    let table = ColourTable::bake(values, &neutral());
+    for (y, cb, cr) in [(12, 12, 24), (16, 12, 12), (12, 22, 14)] {
+        let output = at(&table, y, cb, cr);
+        for (actual, index) in output.into_iter().zip([y, cb, cr]) {
+            assert!((actual - index as f32 / 32.0).abs() < 1.0 / 255.0);
+        }
+    }
+}
+
+#[test]
+fn a_negligible_tint_leaves_grey_alone() {
+    let values = ColourValues {
+        mid_tint: Vec2::new(1e-6, 0.0),
+        ..ColourValues::default()
+    };
+    let output = at(&ColourTable::bake(values, &neutral()), 16, 16, 16);
+    assert!((output[1] - 0.5).abs() < 0.0005);
+    assert!((output[2] - 0.5).abs() < 0.0005);
+}
+
+#[test]
+fn mid_tint_does_not_reach_displayed_white() {
+    let white = |values| at(&ColourTable::bake(values, &neutral()), 30, 16, 16);
+    let mid = white(ColourValues {
+        mid_tint: Vec2::new(0.03, -0.03),
+        ..ColourValues::default()
+    });
+    let shadow = white(ColourValues {
+        shadow_tint: Vec2::new(0.03, -0.03),
+        ..ColourValues::default()
+    });
+    assert_eq!(mid, shadow);
+}

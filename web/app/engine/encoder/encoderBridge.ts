@@ -7,6 +7,7 @@ export class EncoderBridge {
   choice: EncoderChoice | null = null
   private readonly mailbox = new Mailbox()
   private configuration: Uint8Array | undefined
+  private awaiting = false
 
   private constructor(
     private readonly worker: Worker,
@@ -33,7 +34,9 @@ export class EncoderBridge {
   }
 
   encode(luma: Uint8Array, chroma: Uint8Array, timestamp: number): EncodedChunk[] {
-    return this.request({ type: 'encode', luma, chroma, timestamp }, [luma.buffer, chroma.buffer])
+    const chunks = this.collect()
+    this.post({ type: 'encode', luma, chroma, timestamp }, [luma.buffer, chroma.buffer])
+    return chunks
   }
 
   finish(): EncodedChunk[] {
@@ -52,9 +55,14 @@ export class EncoderBridge {
     this.worker.postMessage(command, transfer as Transferable[])
   }
 
-  private exchange(command: EncoderCommand, transfer: ArrayBufferLike[]): { header: ReplyHeader; chunks: EncodedChunk[] } {
+  private post(command: EncoderCommand, transfer: ArrayBufferLike[] = []): void {
     this.mailbox.clear()
     this.send(command, transfer)
+    this.awaiting = true
+  }
+
+  private receive(): { header: ReplyHeader; chunks: EncodedChunk[] } {
+    this.awaiting = false
     const reply = this.mailbox.take()
     if (reply.header.error !== undefined) throw new Error(reply.header.error)
     if (reply.header.choice) this.choice = reply.header.choice
@@ -62,13 +70,22 @@ export class EncoderBridge {
     return reply
   }
 
-  private request(command: EncoderCommand, transfer: ArrayBufferLike[] = []): EncodedChunk[] {
-    let reply = this.exchange(command, transfer)
+  private collect(): EncodedChunk[] {
+    if (!this.awaiting) return []
+    let reply = this.receive()
     const chunks = reply.chunks
     while (reply.header.more) {
-      reply = this.exchange({ type: 'more' }, [])
+      this.post({ type: 'more' })
+      reply = this.receive()
       chunks.push(...reply.chunks)
     }
+    return chunks
+  }
+
+  private request(command: EncoderCommand): EncodedChunk[] {
+    const chunks = this.collect()
+    this.post(command)
+    chunks.push(...this.collect())
     return chunks
   }
 }
