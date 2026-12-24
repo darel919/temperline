@@ -13,6 +13,7 @@ use objc2_metal::{
 use crate::device::Context;
 use crate::image::Texture;
 use crate::kernel::Kernel;
+use crate::neural_worker::Timeline;
 
 pub(crate) type Buffer = Retained<ProtocolObject<dyn MTLCommandBuffer>>;
 type Encoder = Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>;
@@ -42,6 +43,10 @@ pub(crate) struct Commands {
     failed: bool,
     read: Vec<u64>,
     written: Vec<u64>,
+}
+
+fn encoder(buffer: &ProtocolObject<dyn MTLCommandBuffer>) -> Option<Encoder> {
+    autoreleasepool(|_| buffer.computeCommandEncoderWithDispatchType(MTLDispatchType::Concurrent))
 }
 
 impl Commands {
@@ -100,8 +105,7 @@ impl Commands {
         }
         self.open = autoreleasepool(|_| {
             let buffer = context.queue.commandBuffer()?;
-            let encoder =
-                buffer.computeCommandEncoderWithDispatchType(MTLDispatchType::Concurrent)?;
+            let encoder = encoder(&buffer)?;
             Some(Open { buffer, encoder })
         });
         self.failed |= self.open.is_none();
@@ -187,13 +191,43 @@ impl Commands {
         });
     }
 
+    pub fn wait_for(&mut self, context: &Context, timeline: &Timeline, value: u64) {
+        self.begin(context);
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        open.encoder.endEncoding();
+        let event = ProtocolObject::from_ref(&*timeline.0);
+        open.buffer.encodeWaitForEvent_value(event, value);
+        match encoder(&open.buffer) {
+            Some(encoder) => open.encoder = encoder,
+            None => self.failed = true,
+        }
+        self.read.clear();
+        self.written.clear();
+    }
+
+    pub fn submit_signalling(&mut self, timeline: &Timeline, value: u64) {
+        let Some(open) = self.open.take() else {
+            return self.fail();
+        };
+        open.encoder.endEncoding();
+        let event = ProtocolObject::from_ref(&*timeline.0);
+        open.buffer.encodeSignalEvent_value(event, value);
+        self.commit(open.buffer);
+    }
+
     pub fn submit(&mut self) {
         let Some(open) = self.open.take() else {
             return;
         };
         open.encoder.endEncoding();
-        open.buffer.commit();
-        self.in_flight.push_back((self.serial, open.buffer));
+        self.commit(open.buffer);
+    }
+
+    fn commit(&mut self, buffer: Buffer) {
+        buffer.commit();
+        self.in_flight.push_back((self.serial, buffer));
         self.serial += 1;
         self.read.clear();
         self.written.clear();

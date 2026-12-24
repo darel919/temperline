@@ -11,7 +11,6 @@ use super::{Selection, VideoEngine};
 use crate::{EngineError, FilterBackend};
 
 const SEARCH_LEAD: usize = 5;
-const DETAIL_REFERENCES: [usize; 2] = [2 * REACH, 0];
 
 fn guessed<I>(field: &FieldUnit<I>, distance: i32) -> Reference<'_, I> {
     Reference {
@@ -38,6 +37,10 @@ impl<B: FilterBackend> VideoEngine<B> {
         limit: Option<Rational>,
     ) -> Result<Vec<Queued<B::Pending>>, EngineError> {
         let lead = REACH + SEARCH_LEAD;
+        let hold = match &self.restoration {
+            Some(restoration) if !last && limit.is_none() => restoration.hold(),
+            _ => 0,
+        };
         let mut queued: Vec<Queued<B::Pending>> = Vec::new();
         loop {
             if self.first_pass < self.window.count()
@@ -48,18 +51,36 @@ impl<B: FilterBackend> VideoEngine<B> {
             } else if self.second_pass < self.first_pass
                 && (last || self.second_pass + REACH < self.first_pass)
             {
-                let item = self.emit(self.second_pass)?;
-                let reached = limit.is_some_and(|limit| item.time() >= limit);
-                queued.push(item);
+                let time = self.emit(self.second_pass)?;
+                self.release(hold, &mut queued)?;
                 self.second_pass += 1;
                 self.window.retire(self.second_pass.saturating_sub(REACH));
-                if reached {
+                if limit.is_some_and(|limit| time >= limit) {
                     return Ok(queued);
                 }
             } else {
+                self.release(hold, &mut queued)?;
                 return Ok(queued);
             }
         }
+    }
+
+    fn release(
+        &mut self,
+        hold: usize,
+        queued: &mut Vec<Queued<B::Pending>>,
+    ) -> Result<(), EngineError> {
+        while self.waiting.len() > hold {
+            let Some((selection, time)) = self.waiting.pop_front() else {
+                break;
+            };
+            if let (Some(restoration), Some(index)) = (&mut self.restoration, selection.restored) {
+                restoration.finish(&mut self.backend, index);
+            }
+            self.last = Some((selection, time));
+            queued.push(self.render(selection, time)?);
+        }
+        Ok(())
     }
 
     fn first_refinement(&mut self, index: usize) -> Result<(), EngineError> {
@@ -114,15 +135,23 @@ impl<B: FilterBackend> VideoEngine<B> {
         Ok(())
     }
 
-    fn emit(&mut self, index: usize) -> Result<Queued<B::Pending>, EngineError> {
+    fn emit(&mut self, index: usize) -> Result<Rational, EngineError> {
         let selection = self.reconstruct(index)?;
         let time = self
             .window
             .field(index)
             .ok_or(EngineError::RenderFailed)?
             .time;
-        self.last = Some((selection, time));
-        self.render(selection, time)
+        self.waiting.push_back((selection, time));
+        Ok(time)
+    }
+
+    fn steadiest_grain(&self, index: usize, own: f32) -> f32 {
+        self.window
+            .neighbours(index)
+            .iter()
+            .filter_map(|(field, _)| field.results.as_ref())
+            .fold(own, |least, results| least.min(results.grain))
     }
 
     fn reconstruct(&mut self, index: usize) -> Result<Selection, EngineError> {
@@ -134,6 +163,7 @@ impl<B: FilterBackend> VideoEngine<B> {
             .into_iter()
             .map(|(other, distance)| refined(other, distance))
             .collect::<Result<Vec<_>, _>>()?;
+        let grain = self.steadiest_grain(index, results.grain);
         let parity = field.parity;
         let [luma, cb, cr] = &mut self.output.planes;
         fuse_luma(
@@ -154,19 +184,15 @@ impl<B: FilterBackend> VideoEngine<B> {
         );
         let vectors: Vec<_> = results.fitted.iter().take(references.len()).collect();
         let mut selection = Selection::OUTPUT;
-        if let Some(cleanup) = &mut self.cleanup {
-            selection.steadied =
-                cleanup.steady(&mut self.backend, &self.output, &references, &vectors);
-        }
-        if let Some(detail) = &mut self.detail {
+        if let Some(restoration) = &mut self.restoration {
             let input = DetailInput {
-                luma: self.output.luma(),
                 parity,
                 references: &references,
                 vectors: &vectors,
+                grain,
             };
-            detail.recover(&mut self.backend, &input, DETAIL_REFERENCES);
-            selection.recovered = true;
+            let index = restoration.restore(&mut self.backend, self.output.refs(), &input);
+            selection.restored = Some(index);
         }
         Ok(selection)
     }

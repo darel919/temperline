@@ -75,6 +75,20 @@ impl Textures {
         Self { device, next: 0 }
     }
 
+    pub fn adopt(
+        &mut self,
+        raw: Retained<ProtocolObject<dyn MTLTexture>>,
+        shape: Shape,
+    ) -> Texture {
+        self.next += 1;
+        Texture {
+            raw,
+            id: self.next,
+            shape,
+            linear: None,
+        }
+    }
+
     pub fn create(&mut self, shape: Shape) -> Result<Texture, EngineError> {
         let descriptor = MTLTextureDescriptor::new();
         if shape.depth > 1 {
@@ -99,12 +113,9 @@ impl Textures {
             None => self.device.newTextureWithDescriptor(&descriptor),
         }
         .ok_or(EngineError::AllocationFailed)?;
-        self.next += 1;
         Ok(Texture {
-            raw,
-            id: self.next,
-            shape,
             linear,
+            ..self.adopt(raw, shape)
         })
     }
 

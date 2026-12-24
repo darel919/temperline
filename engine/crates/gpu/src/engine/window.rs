@@ -15,6 +15,7 @@ pub(crate) struct Results<I> {
     pub refined: I,
     pub vectors: Vec<I>,
     pub fitted: Vec<I>,
+    pub grain: f32,
 }
 
 pub(crate) struct FieldUnit<I> {
@@ -43,6 +44,7 @@ impl<I> FieldUnit<I> {
             refined: backend.create_image(width, height, Channels::One)?,
             vectors: whole,
             fitted,
+            grain: 0.0,
         };
         let guess = PlaneSet::new(backend, width, height)?;
         Ok(Self {

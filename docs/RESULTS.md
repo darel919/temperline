@@ -13,14 +13,48 @@ The Mac app and the web app now both run the Rust engine. The Swift engine packa
 | MPEG-2 decode against FFmpeg | At least 50 dB average PSNR, checked by the engine tests | Met |
 | `wgpu` against the CPU reference | 60 to 95 dB PSNR across 8 cases | Met |
 | Deinterlacer, four Xiph clips | +1.62 dB over `bwdif`, never below it, 15% less flicker (mean of the per-clip figures; `crew` alone has 1% more), 62 dB on a still chart | Met |
-| Detail recovery, sharpened, 352x288 sources | +0.15 city, +0.25 crew, +0.21 ice, +0.08 soccer (dB) | Met |
-| Detail recovery, unsharpened, 352x288 sources | +0.18, +0.34, +0.31, +0.12 (dB) | Met |
+| Detail recovery, sharpened, 352x288 sources | +0.06 city, +0.23 crew, +0.54 ice, +0.10 soccer (dB) | Met |
+| Detail recovery, unsharpened, 352x288 sources | +0.09, +0.44, +0.63, +0.19 (dB) | Met |
 | Audio | Copied packets byte-identical | Met |
-| Mac speed target, 6x real time for PAL to 720p HEVC | 12x without Remaster, 5.8x with it | Met only without Remaster |
-| Memory while converting | About 280 MB peak resident size in the bench | Met |
+| Mac speed target, 6x real time for PAL to 720p HEVC | 12x without Remaster, about 7.5x with it | Met on an idle machine |
+| Memory while converting | About 400 MB peak footprint with Remaster | Met |
 | Browser speed, 2x real time | 2.9x on a clean clip, 2.1x on a noisy 9 Mbps clip (median, WebGPU) | Met on this Mac |
 
-Detail recovery was also checked at 1.33x, from 528x432 sources. With an area shrink Remaster is 0.10 to 0.50 dB above the standard path. With a Lanczos shrink and sharpening it is 0.07 dB below on `city`, 0.13 dB below on `crew`, level on `ice` and 0.07 dB above on `soccer`.
+Detail recovery was also checked at 1.33x, from 528x432 sources. With an area shrink Remaster is 0.10 to 0.50 dB above the standard path. With a Lanczos shrink and sharpening it is 0.07 dB below on `city`, 0.13 dB below on `crew`, level on `ice` and 0.07 dB above on `soccer`. Those are the figures before the change below. After it, the Lanczos results are 0.26, 0.53, 0.06 and 0.02 dB below with sharpening. Without sharpening they are 0.08 and 0.04 dB below, then 0.46 and 0.27 dB above.
+
+## Remaster: grain removal and Apple's upscaler
+
+Remaster was hard to tell from the standard picture. At full quality it now averages brightness grain along measured motion, and sharpens three times as strongly as it did, because there is less grain to amplify. On the Mac it also blends in 35% of macOS's own 2x upscaler.
+
+Averages against the original picture, measured on the Mac. The simulated clips are eight public 720p clips reduced to 720x576 interlaced with added grain and MPEG-2 compression, then converted to 1280x720. The Xiph rows are four clips at 1.33x with no added grain.
+
+| Clips | Remaster | VMAF | VMAF-NEG | Luma PSNR | Flicker | Line pattern |
+|---|---|---|---|---|---|---|
+| No added grain | off | 87.62 | 80.04 | 32.52 dB | 5.38 | 1.17 |
+| No added grain | previous | 89.07 | 80.20 | 32.52 dB | 5.36 | 1.33 |
+| No added grain | new | 90.09 | 80.48 | 32.41 dB | 5.30 | 0.99 |
+| Normal grain | off | 85.56 | 78.47 | 32.09 dB | 5.71 | 1.54 |
+| Normal grain | previous | 87.04 | 78.75 | 32.07 dB | 5.70 | 1.77 |
+| Normal grain | new | 88.80 | 79.39 | 32.16 dB | 5.45 | 1.09 |
+| Medium grain | off | 80.96 | 74.56 | 31.08 dB | 6.45 | 2.19 |
+| Medium grain | previous | 82.14 | 74.85 | 30.99 dB | 6.51 | 2.52 |
+| Medium grain | new | 84.73 | 76.34 | 31.49 dB | 5.84 | 1.35 |
+| Heavy grain | off | 75.74 | 69.90 | 29.70 dB | 7.59 | 3.23 |
+| Heavy grain | previous | 76.42 | 69.93 | 29.50 dB | 7.78 | 3.67 |
+| Heavy grain | new | 80.87 | 73.53 | 30.84 dB | 6.16 | 1.67 |
+| Xiph | off | 87.88 | 85.80 | 34.36 dB |  |  |
+| Xiph | previous | 90.40 | 87.07 | 34.33 dB |  |  |
+| Xiph | new | 91.48 | 87.26 | 34.16 dB |  |  |
+
+VMAF rose over the previous Remaster on every clip at every grain level, 36 of 36.
+
+The strength of the grain removal follows the measured grain. A fixed gentle setting scored 77.99 VMAF on heavy grain, against 80.87 now.
+
+- `speed.mpg` takes about 8 s on an idle machine, with the new Remaster (7.8 to 8.4 s) and with the previous one (8.0 s). On a machine in heavy use both slowed down, to medians of 12.0 s and 11.2 s over 15 alternating pairs.
+- Peak footprint rose from about 340 MB to about 400 MB.
+- The first conversion after installing a new build takes about 1.3 s longer, while macOS prepares the upscaler.
+- Several sessions opening during that preparation could get a worse upscaler: 12 of 120 did. After opening a throwaway session first, 0 of 108 did, and 0 of 42 cold launches of the engine. No automated test covers this, because it needs a freshly signed program each time.
+- The browser version has the same grain removal and sharpening, but not the upscaler. In a native run of its engine on this Mac, Remaster ran at 191 to 207 fps, against 167 to 196 fps for the previous version. It was not timed in a browser.
 
 ## Mac speed, Rust against the retired Swift engine
 
@@ -50,7 +84,7 @@ On the harder `speed.mpg` recipe in `Tools/quality/fetch-media.sh` (60 s, noisy,
 What made the difference:
 
 1. Motion search runs on the CPU with SIMD on 4 threads, and the GPU does only fusion, correction and scaling. The GPU search pyramid is gone.
-2. Remaster was rewritten to do the same work in fewer passes. It still uses six neighbouring fields. Four would be 5 to 10% faster and within 0.05 dB.
+2. Remaster was rewritten to do the same work in fewer passes. It still uses six neighbouring fields. Four would be faster, but a later test measured a loss of 0.30 dB.
 3. The decoder and demuxer were optimised.
 4. The encoder setting above.
 

@@ -77,7 +77,10 @@ impl MetalBackend {
         }
         pending.buffer.waitUntilCompleted();
         self.commands.completed();
-        if pending.buffer.status() == MTLCommandBufferStatus::Error || self.commands.failed() {
+        if pending.buffer.status() == MTLCommandBufferStatus::Error
+            || self.commands.failed()
+            || self.upscaling.failed()
+        {
             return Err(EngineError::RenderFailed);
         }
         let [first, second] = &pending.planes;

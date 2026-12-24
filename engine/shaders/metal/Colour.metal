@@ -7,7 +7,7 @@ struct ColourCleanupParameters {
     int fieldStep;
 };
 
-constant float unlikeColour = 64.0 / 255.0;
+constant float unlikeColour = 32.0 / 255.0;
 constant int columns[7] = {-5, -3, -1, 0, 1, 3, 5};
 
 static inline float lumaAt(texture2d<float, access::read> luma, int2 chroma, int fieldStep) {

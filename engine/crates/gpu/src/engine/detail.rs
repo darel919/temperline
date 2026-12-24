@@ -4,11 +4,13 @@ use temperline_model::Raster;
 
 use super::motion::Reference;
 use super::planes::MAXIMUM_REFERENCES;
+use super::window::REACH;
 use crate::{
     Channels, DetailObservation, EngineError, FilterBackend, ResidualParameters, ScaleParameters,
 };
 
 const PASSES: usize = 2;
+const DETAIL_REFERENCES: [usize; PASSES] = [2 * REACH, 0];
 const OBSERVATIONS: usize = MAXIMUM_REFERENCES + 1;
 
 pub(crate) struct DetailRecovery<I> {
@@ -19,14 +21,13 @@ pub(crate) struct DetailRecovery<I> {
     residuals: Vec<I>,
     trusted: Vec<I>,
     range: I,
-    pub result: I,
 }
 
 pub(crate) struct DetailInput<'a, I> {
-    pub luma: &'a I,
     pub parity: usize,
     pub references: &'a [Reference<'a, I>],
     pub vectors: &'a [&'a I],
+    pub grain: f32,
 }
 
 impl<I> DetailInput<'_, I> {
@@ -66,19 +67,19 @@ impl<I> DetailRecovery<I> {
                 .map(|_| image(source.width, half, Channels::Two))
                 .collect::<Result<_, _>>()?,
             range: image(target.width, target.height, Channels::Two)?,
-            result: image(target.width, target.height, Channels::One)?,
         })
     }
 
     pub fn recover<B: FilterBackend<Image = I>>(
         &mut self,
         backend: &mut B,
+        luma: &I,
         input: &DetailInput<'_, I>,
-        borrowed: [usize; PASSES],
+        target: &mut I,
     ) {
         resample_up(
             backend,
-            input.luma,
+            luma,
             &mut self.rows,
             &mut self.initial,
             self.factor,
@@ -86,14 +87,15 @@ impl<I> DetailRecovery<I> {
         let [first, second] = &mut self.estimates;
         let mut pass = Pass {
             factor: self.factor,
+            luma,
             residuals: &mut self.residuals,
             trusted: &mut self.trusted,
         };
-        let [wide, narrow] = borrowed.map(|count| input.nearest(count));
+        let [wide, narrow] = DETAIL_REFERENCES.map(|count| input.nearest(count));
         pass.run(backend, &wide, &self.initial, first);
         pass.run(backend, &narrow, first, second);
         backend.detail_range(&self.initial, &mut self.range);
-        backend.detail_limit(second, &self.range, &mut self.result);
+        backend.detail_limit(second, &self.range, target);
     }
 }
 
@@ -120,6 +122,7 @@ fn resample_up<B: FilterBackend>(
 
 struct Pass<'a, I> {
     factor: [f32; 2],
+    luma: &'a I,
     residuals: &'a mut [I],
     trusted: &'a mut [I],
 }
@@ -165,7 +168,7 @@ impl<I> Pass<'_, I> {
         };
         backend.detail_residual(
             estimate,
-            input.luma,
+            self.luma,
             None,
             &parameters(input.parity),
             &mut self.residuals[0],

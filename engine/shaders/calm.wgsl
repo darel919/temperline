@@ -4,7 +4,7 @@
 @group(0) @binding(1) var cb: texture_2d<f32>;
 @group(0) @binding(2) var cr: texture_2d<f32>;
 
-const UNLIKE_COLOUR: f32 = 64.0 / 255.0;
+const UNLIKE_COLOUR: f32 = 32.0 / 255.0;
 
 struct Planes {
     @location(0) cb: vec4<f32>,

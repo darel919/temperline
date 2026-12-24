@@ -87,22 +87,21 @@ impl<I> OutputRenderer<I> {
                 };
                 backend.warp(&graded.chroma, &chroma, &mut self.chroma_scaled);
             }
-            None => scale(
-                backend,
-                graded,
-                output,
-                &mut self.luma_scaled,
-                &mut self.chroma_scaled,
-            ),
+            None => {
+                if size != output {
+                    scale_luma(backend, graded, output, &mut self.luma_scaled);
+                }
+                scale_chroma(backend, graded, output, &mut self.chroma_scaled);
+            }
         }
-        let mut luma = &self.luma_scaled;
+        let mut luma = if correction.is_none() && size == output {
+            &graded.luma
+        } else {
+            &self.luma_scaled
+        };
         if self.configuration.detail != DetailLevel::Off {
-            backend.sharpen(
-                luma,
-                self.configuration.sharpening(),
-                self.noise,
-                &mut self.luma_sharp,
-            );
+            let strength = self.configuration.sharpening();
+            backend.sharpen(luma, strength, self.noise, &mut self.luma_sharp);
             luma = &self.luma_sharp;
         }
         let pending = backend.store(luma, &self.chroma_scaled, self.configuration.ten_bit)?;
@@ -111,10 +110,6 @@ impl<I> OutputRenderer<I> {
 }
 
 impl<P> Queued<P> {
-    pub fn time(&self) -> Rational {
-        self.time
-    }
-
     pub async fn read_back<B: FilterBackend<Pending = P>>(
         self,
         backend: &mut B,
@@ -147,29 +142,44 @@ impl<I> Graded<I> {
     }
 }
 
-fn scale<B: FilterBackend>(
-    backend: &mut B,
-    graded: &mut Graded<B::Image>,
-    output: Raster,
-    luma: &mut B::Image,
-    chroma: &mut B::Image,
-) {
-    let horizontal = graded.size.width as f32 / output.width as f32;
-    let vertical = graded.size.height as f32 / output.height as f32;
-    let pass = |scale, offset, vertical| ScaleParameters {
+fn pass(scale: f32, offset: f32, vertical: bool) -> ScaleParameters {
+    ScaleParameters {
         scale,
         offset,
         vertical,
-    };
-    backend.resample(
-        &graded.luma,
-        pass(horizontal, 0.0, false),
-        &mut graded.luma_rows,
-    );
-    backend.resample(&graded.luma_rows, pass(vertical, 0.0, true), luma);
-    let shifted = pass(horizontal * 2.0, -0.5 * horizontal, false);
-    backend.resample(&graded.chroma, shifted, &mut graded.chroma_rows);
-    backend.resample(&graded.chroma_rows, pass(vertical * 2.0, 0.0, true), chroma);
+    }
+}
+
+fn ratios(size: Raster, output: Raster) -> [f32; 2] {
+    [
+        size.width as f32 / output.width as f32,
+        size.height as f32 / output.height as f32,
+    ]
+}
+
+fn scale_luma<B: FilterBackend>(
+    backend: &mut B,
+    graded: &mut Graded<B::Image>,
+    output: Raster,
+    target: &mut B::Image,
+) {
+    let [across, down] = ratios(graded.size, output);
+    let rows = &mut graded.luma_rows;
+    backend.resample(&graded.luma, pass(across, 0.0, false), rows);
+    backend.resample(rows, pass(down, 0.0, true), target);
+}
+
+fn scale_chroma<B: FilterBackend>(
+    backend: &mut B,
+    graded: &mut Graded<B::Image>,
+    output: Raster,
+    target: &mut B::Image,
+) {
+    let [across, down] = ratios(graded.size, output);
+    let rows = &mut graded.chroma_rows;
+    let shifted = pass(across * 2.0, -0.5 * across, false);
+    backend.resample(&graded.chroma, shifted, rows);
+    backend.resample(rows, pass(down * 2.0, 0.0, true), target);
 }
 
 fn warp_parameters(correction: &FrameCorrection, size: Raster, output: Raster) -> WarpParameters {

@@ -7,7 +7,7 @@ mod support;
 use support::{Case, SOURCE, block_on, case, engine, frames, render, upscaled};
 use temperline_gpu::{CpuBackend, DetailLevel, EngineError};
 use temperline_metal::MetalBackend;
-use temperline_model::{OutputFrame, Plane, Raster, ScanType, VideoFrame};
+use temperline_model::{OutputFrame, Plane, Raster, Rational, ScanType, VideoFrame};
 
 const COUNT: usize = 12;
 
@@ -117,7 +117,10 @@ fn check(name: &str, ten_bit: bool, found: [Vec<u8>; 2], expected: [Vec<u8>; 2])
 }
 
 fn metal(case: &Case) -> Result<Vec<OutputFrame>, EngineError> {
-    render(&mut engine(MetalBackend::new()?, case)?, &input(case))
+    render(
+        &mut engine(MetalBackend::without_neural_upscaling()?, case)?,
+        &input(case),
+    )
 }
 
 #[test]
@@ -144,6 +147,11 @@ fn a_reused_engine_renders_the_same_bytes() -> Result<(), EngineError> {
     let mut engine = engine(MetalBackend::new()?, &case)?;
     let first = render(&mut engine, &input)?;
     assert_eq!(first, render(&mut engine, &input)?);
+    for frame in &input {
+        block_on(engine.process(frame, Rational::new(1, 25), None))?;
+    }
+    engine.reset();
+    assert!(first == render(&mut engine, &input)?);
     let still = block_on(engine.render_original(&input[0]))?;
     assert_eq!(block_on(engine.render_original(&input[0]))?, still);
     Ok(())

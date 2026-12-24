@@ -10,6 +10,7 @@ use crate::image::{Ring, Shape, Texture, Textures};
 use crate::kernel::Kernel;
 use crate::parameters::Parameters;
 use crate::scaling::WeightKey;
+use crate::upscale::Upscaling;
 
 pub(crate) const TABLE_SIZE: usize = 33;
 
@@ -22,6 +23,7 @@ pub struct MetalBackend {
     pub(crate) tables: Ring,
     pub(crate) spare_outputs: Vec<Texture>,
     pub(crate) weights: Vec<(WeightKey, Texture)>,
+    pub(crate) upscaling: Upscaling,
 }
 
 // SAFETY: every Metal object is owned by this value and only reached through `&mut self`.
@@ -42,6 +44,14 @@ impl MetalBackend {
             tables: Ring::default(),
             spare_outputs: Vec::new(),
             weights: Vec::new(),
+            upscaling: Upscaling::Untried,
+        })
+    }
+
+    pub fn without_neural_upscaling() -> Result<Self, EngineError> {
+        Ok(Self {
+            upscaling: Upscaling::Off,
+            ..Self::new()?
         })
     }
 

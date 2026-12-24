@@ -4,7 +4,7 @@ use super::image::{CpuImage, clamp_index};
 use super::lanes::F4;
 use super::sample::{load, store_texels};
 
-const UNLIKE_COLOUR: f32 = 64.0 / 255.0;
+const UNLIKE_COLOUR: f32 = 32.0 / 255.0;
 const COLUMNS: [isize; 7] = [-5, -3, -1, 0, 1, 3, 5];
 
 struct Lines<'a> {

@@ -20,6 +20,7 @@ mod resample;
 mod sample;
 mod spline;
 mod steady;
+mod steady_luma;
 mod threads;
 mod warp;
 
@@ -32,7 +33,8 @@ pub use image::CpuImage;
 
 use crate::{
     Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
-    PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes, WarpParameters,
+    PlaneKind, ResidualParameters, ScaleParameters, SteadyLumaParameters, SteadyReference,
+    StoredPlanes, WarpParameters,
 };
 
 #[derive(Default)]
@@ -128,6 +130,16 @@ impl FilterBackend for CpuBackend {
     fn resolve_steady(&mut self, accumulator: &CpuImage, targets: [&mut CpuImage; 2]) {
         let [cb, cr] = targets;
         steady::resolve_steady(accumulator, [cb, cr]);
+    }
+
+    fn steady_luma(
+        &mut self,
+        luma: &CpuImage,
+        references: &[SteadyReference<'_, CpuImage>],
+        parameters: &SteadyLumaParameters,
+        target: &mut CpuImage,
+    ) {
+        steady_luma::steady_luma(luma, references, parameters, target);
     }
 
     fn detail_residual(

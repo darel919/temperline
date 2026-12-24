@@ -10,7 +10,7 @@ This is an early build. It has mostly been run with generated clips and public t
 
 - Conversion to HEVC and H.264 works, with byte-identical audio.
 - Card formatting is switched off until it has been tested with a real camera. Format cards in the camera.
-- On an M4 MacBook Air a noisy PAL test clip converts to 720p HEVC at about 12 times real time without Remaster and 5.8 times with it.
+- On an M4 MacBook Air a noisy PAL test clip converts to 720p HEVC at about 12 times real time without Remaster and about 7.5 times with it.
 - On the Rust engine the Mac app has analysed a camera card, previewed its clips and exported one with byte-identical audio. Sound has not been checked by ear.
 - Picture and colour have not been judged by eye on real footage.
 
@@ -49,7 +49,7 @@ For shaky footage, select a clip and turn on Stabilise in the inspector. Temperl
 
 ## Remaster
 
-Remaster, on by default in the inspector, combines neighbouring frames to calm colour speckle and bring back fine detail. Detail shows in exports and in a paused preview, not during playback. Converting with it takes about twice as long.
+Remaster, on by default in the inspector, combines neighbouring frames to calm colour speckle, remove grain and bring back fine detail. The grainier the clip, the more it removes. When the output is larger than the source, the Mac app also blends in the AI upscaler built into macOS for crisper edges. The upscaler runs on the Mac and can add detail the camera did not record. These improvements show in exports and in a paused preview, not during playback. Converting with Remaster takes longer.
 
 ## Releases and updates
 

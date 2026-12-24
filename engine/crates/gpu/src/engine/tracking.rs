@@ -59,6 +59,7 @@ pub(crate) fn collect<B: FilterBackend>(
     distances: impl Iterator<Item = i32>,
     results: &mut Results<B::Image>,
 ) -> Result<(), EngineError> {
+    let (mut grain, mut count) = (0.0, 0.0);
     let targets = results.vectors.iter_mut().zip(&mut results.fitted);
     for (distance, (whole, fitted)) in distances.zip(targets) {
         let found = tracked
@@ -70,6 +71,9 @@ pub(crate) fn collect<B: FilterBackend>(
             .ok_or(EngineError::RenderFailed)?;
         backend.write_vectors(&found.whole, whole);
         backend.write_vectors(&found.fitted, fitted);
+        grain += found.grain;
+        count += 1.0;
     }
+    results.grain = if count > 0.0 { grain / count } else { 0.0 };
     Ok(())
 }

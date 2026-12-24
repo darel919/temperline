@@ -3,7 +3,7 @@
 use std::future::Future;
 
 use temperline_colour::ColourTable;
-use temperline_model::Plane;
+use temperline_model::{Plane, Raster};
 
 use crate::EngineError;
 
@@ -58,6 +58,13 @@ pub struct SteadyReference<'a, I> {
     pub vectors: &'a I,
     pub parity: usize,
     pub weight: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SteadyLumaParameters {
+    pub patch_sigma: f32,
+    pub point_sigma: f32,
+    pub block_sigma: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -178,6 +185,24 @@ pub trait FilterBackend {
     }
 
     fn resolve_steady(&mut self, _accumulator: &Self::Image, _targets: [&mut Self::Image; 2]) {}
+
+    fn steady_luma(
+        &mut self,
+        luma: &Self::Image,
+        references: &[SteadyReference<'_, Self::Image>],
+        parameters: &SteadyLumaParameters,
+        target: &mut Self::Image,
+    );
+
+    fn prepare_upscale(&mut self, _source: Raster) -> usize {
+        0
+    }
+
+    fn begin_upscale(&mut self, _planes: [&Self::Image; 3]) {}
+
+    fn blend_upscale(&mut self, _detail: &Self::Image, _share: f32, _target: &mut Self::Image) {}
+
+    fn cancel_upscales(&mut self) {}
 
     fn detail_residual(
         &mut self,

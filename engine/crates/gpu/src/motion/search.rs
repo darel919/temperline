@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use super::grain::grain;
 use super::pyramid::{LEVELS, Level, PADDING, Pyramid};
 use super::sad::{self, Block, COLUMNS, ROWS};
 
@@ -18,6 +19,7 @@ type Vector = [i32; 2];
 pub(crate) struct Vectors {
     pub whole: Vec<[f32; 4]>,
     pub fitted: Vec<[f32; 4]>,
+    pub grain: f32,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -176,6 +178,7 @@ fn finest(current: &Level, reference: &Level, coarser: &Grid) -> Vectors {
     let mut vectors = Vectors {
         whole: Vec::with_capacity(shape.matches.len()),
         fitted: Vec::with_capacity(shape.matches.len()),
+        grain: 0.0,
     };
     for index in 0..shape.matches.len() {
         let (column, row) = (index % shape.columns, index / shape.columns);
@@ -189,6 +192,7 @@ fn finest(current: &Level, reference: &Level, coarser: &Grid) -> Vectors {
         let [x, y] = probe.fitted(centre, ring);
         vectors.fitted.push([x, y, error, 0.0]);
     }
+    vectors.grain = grain(&vectors.fitted);
     vectors
 }
 

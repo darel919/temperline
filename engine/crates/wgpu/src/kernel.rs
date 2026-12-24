@@ -19,6 +19,7 @@ pub(crate) enum Kernel {
     Accumulate,
     Begin,
     Resolve,
+    SteadyLuma,
     Residual,
     Trust,
     Correct,
@@ -48,6 +49,7 @@ impl Kernel {
             Self::Accumulate => (shader!("steady"), "accumulate", 8),
             Self::Begin => (shader!("accumulator"), "begin", 2),
             Self::Resolve => (shader!("accumulator"), "resolve", 2),
+            Self::SteadyLuma => (shader!("steady_luma"), "steady_luma", 13),
             Self::Residual => (shader!("residual"), "residual", 3),
             Self::Trust => (shader!("trust"), "trust", 1),
             Self::Correct => (shader!("correct"), "correct", 15),
@@ -67,7 +69,7 @@ impl Kernel {
     }
 
     #[cfg(test)]
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::GuessLuma,
         Self::GuessChroma,
         Self::Cells,
@@ -76,6 +78,7 @@ impl Kernel {
         Self::Accumulate,
         Self::Begin,
         Self::Resolve,
+        Self::SteadyLuma,
         Self::Residual,
         Self::Trust,
         Self::Correct,

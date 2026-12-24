@@ -3,7 +3,7 @@
 pub mod support;
 
 use support::footage::{frame_period, plane, video_frame};
-use support::render::{block_on, configuration, engine, pictures, psnr, run};
+use support::render::{block_on, configuration, engine, mean, pictures, psnr, run};
 use temperline_gpu::{EngineConfiguration, EngineError};
 use temperline_model::{Plane, Raster, Rational, ScanType, VideoFrame};
 
@@ -105,6 +105,46 @@ fn neighbouring_fields_restore_detail_one_field_cannot_hold() -> Result<(), Engi
     let (recovered, _) = render(scene, true)?;
     let (before, after) = (scored(&plain, &truth), scored(&recovered, &truth));
     assert!(after >= before + 1.0, "plain {before} recovered {after}");
+    Ok(())
+}
+
+fn drifting(field: usize, x: f64, y: f64) -> f64 {
+    texture((x + 0.7 * field as f64) / 6.0, y / 6.0)
+}
+
+fn gain_on_grain(amplitude: f64) -> Result<f64, EngineError> {
+    let grainy = |field: usize, x: f64, y: f64| {
+        let grain = noise(x as i64 + 911 * field as i64, y as i64);
+        drifting(field, x, y) + (grain - 127.5) * amplitude
+    };
+    let (_, truth) = render(drifting, false)?;
+    let (plain, _) = render(grainy, false)?;
+    let (steadied, _) = render(grainy, true)?;
+    Ok(scored(&steadied, &truth) - scored(&plain, &truth))
+}
+
+#[test]
+fn light_and_heavy_grain_are_averaged_away_along_motion() -> Result<(), EngineError> {
+    let gains = [gain_on_grain(0.04)?, gain_on_grain(0.16)?];
+    assert!(gains.iter().all(|&gain| gain >= 2.0), "{gains:?}");
+    Ok(())
+}
+
+#[test]
+fn a_flash_is_not_mistaken_for_grain() -> Result<(), EngineError> {
+    const FLASH: usize = 10;
+    let lit = |field: usize, x: f64, y: f64| {
+        drifting(field, x, y) + if field == FLASH { 8.0 } else { 0.0 }
+    };
+    let rise = |remaster| -> Result<f64, EngineError> {
+        let (rendered, _) = render(lit, remaster)?;
+        Ok(mean(&rendered[FLASH]) - mean(&rendered[FLASH - 1]))
+    };
+    let (plain, remastered) = (rise(false)?, rise(true)?);
+    assert!(
+        remastered >= plain - 1.0,
+        "plain {plain} remastered {remastered}"
+    );
     Ok(())
 }
 

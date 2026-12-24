@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use super::planes::PlaneSet;
-use crate::{FilterBackend, FusionInput, FusionParameters, FusionReference};
+use crate::{FilterBackend, FusionInput, FusionParameters, FusionReference, SteadyReference};
 
 const BLOCK_SIGMA: f32 = 0.026;
 const LOCAL_SIGMA: f32 = 0.16;
@@ -12,7 +12,7 @@ const LUMA: usize = 0;
 const CB: usize = 1;
 const CR: usize = 2;
 
-pub(crate) fn distance_weight(distance: i32) -> f32 {
+fn distance_weight(distance: i32) -> f32 {
     let nearest = (distance.unsigned_abs() as usize).clamp(1, DISTANCE_WEIGHTS.len());
     DISTANCE_WEIGHTS[nearest - 1]
 }
@@ -21,6 +21,22 @@ pub(crate) struct Reference<'a, I> {
     pub planes: [&'a I; 3],
     pub parity: usize,
     pub distance: i32,
+}
+
+pub(crate) fn steady_references<'a, I>(
+    references: &[Reference<'a, I>],
+    vectors: &[&'a I],
+) -> Vec<SteadyReference<'a, I>> {
+    references
+        .iter()
+        .zip(vectors)
+        .map(|(reference, vectors)| SteadyReference {
+            planes: reference.planes,
+            vectors,
+            parity: reference.parity,
+            weight: distance_weight(reference.distance),
+        })
+        .collect()
 }
 
 pub(crate) fn fuse_luma<B: FilterBackend>(

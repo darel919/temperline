@@ -22,10 +22,6 @@ impl<I> PlaneSet<I> {
         })
     }
 
-    pub fn luma(&self) -> &I {
-        &self.planes[0]
-    }
-
     pub fn refs(&self) -> [&I; 3] {
         let [luma, cb, cr] = &self.planes;
         [luma, cb, cr]

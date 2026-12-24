@@ -7,6 +7,7 @@ mod pending;
 mod planes;
 mod refine;
 mod renderer;
+mod restoration;
 mod scene;
 mod tracking;
 mod window;
@@ -18,9 +19,9 @@ use temperline_colour::ColourTable;
 use temperline_model::{OutputFrame, Plane, Raster, Rational, ScanType, VideoFrame};
 
 use cleanup::ColourCleanup;
-use detail::DetailRecovery;
 use planes::PlaneSet;
 use renderer::{OutputRenderer, Queued};
+use restoration::Restoration;
 use scene::SceneCutGate;
 use window::{FieldUnit, FieldWindow};
 
@@ -32,17 +33,15 @@ type StabilisationProvider = Box<dyn Fn(Rational) -> Option<FrameCorrection> + S
 #[derive(Debug, Clone, Copy)]
 struct Selection {
     calmed: bool,
-    steadied: bool,
-    recovered: bool,
     uploaded: bool,
+    restored: Option<usize>,
 }
 
 impl Selection {
     const OUTPUT: Self = Self {
         calmed: false,
-        steadied: false,
-        recovered: false,
         uploaded: false,
+        restored: None,
     };
 }
 
@@ -53,7 +52,8 @@ pub struct VideoEngine<B: FilterBackend> {
     output: PlaneSet<B::Image>,
     upload: PlaneSet<B::Image>,
     cleanup: Option<ColourCleanup<B::Image>>,
-    detail: Option<DetailRecovery<B::Image>>,
+    restoration: Option<Restoration<B::Image>>,
+    waiting: VecDeque<(Selection, Rational)>,
     window: FieldWindow<B::Image>,
     scene_cut: SceneCutGate,
     shot: u64,
@@ -78,22 +78,17 @@ impl<B: FilterBackend> VideoEngine<B> {
             .remaster
             .then(|| ColourCleanup::new(&mut backend, width, height, field_step))
             .transpose()?;
-        let detail = configuration
+        let restoration = configuration
             .recovers_detail()
-            .then(|| {
-                DetailRecovery::new(
-                    &mut backend,
-                    configuration.source,
-                    configuration.detail_raster(),
-                )
-            })
+            .then(|| Restoration::new(&mut backend, &configuration))
             .transpose()?;
         Ok(Self {
             renderer: OutputRenderer::new(&mut backend, configuration)?,
             output: PlaneSet::new(&mut backend, width, height)?,
             upload: PlaneSet::new(&mut backend, width, height)?,
             cleanup,
-            detail,
+            restoration,
+            waiting: VecDeque::new(),
             window: FieldWindow::new(),
             scene_cut: SceneCutGate::default(),
             shot: 0,
@@ -163,6 +158,8 @@ impl<B: FilterBackend> VideoEngine<B> {
 
     pub fn reset(&mut self) {
         self.pending.clear();
+        self.waiting.clear();
+        self.backend.cancel_upscales();
         self.window.clear();
         self.scene_cut = SceneCutGate::default();
         (self.first_pass, self.second_pass, self.shot) = (0, 0, 0);
@@ -230,18 +227,11 @@ impl<B: FilterBackend> VideoEngine<B> {
         };
         let [mut luma, mut cb, mut cr] = base.refs();
         let mut size = self.configuration.source;
-        if let Some(cleanup) = &self.cleanup {
-            let replaced = match (selection.calmed, selection.steadied) {
-                (true, _) => Some(&cleanup.calm),
-                (_, true) => Some(&cleanup.steady),
-                _ => None,
-            };
-            if let Some([first, second]) = replaced {
-                (cb, cr) = (first, second);
-            }
+        if let Some(cleanup) = self.cleanup.as_ref().filter(|_| selection.calmed) {
+            [cb, cr] = cleanup.calm.each_ref();
         }
-        if let Some(detail) = self.detail.as_ref().filter(|_| selection.recovered) {
-            luma = &detail.result;
+        if let (Some(restoration), Some(index)) = (&self.restoration, selection.restored) {
+            [luma, cb, cr] = restoration.planes(index);
             size = self.configuration.detail_raster();
         }
         self.renderer

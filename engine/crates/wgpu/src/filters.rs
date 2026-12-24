@@ -5,8 +5,8 @@ use std::future::Future;
 use temperline_colour::ColourTable;
 use temperline_gpu::{
     Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
-    FusionReference, PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes,
-    WarpParameters,
+    FusionReference, PlaneKind, ResidualParameters, ScaleParameters, SteadyLumaParameters,
+    SteadyReference, StoredPlanes, WarpParameters,
 };
 use temperline_model::Plane;
 use wgpu::TextureFormat;
@@ -190,6 +190,31 @@ impl FilterBackend for WgpuBackend {
         let [cb, cr] = targets;
         let inputs = [accumulator, &dummy];
         self.run(Kernel::Resolve, &inputs, &parameters(&[]), &[cb, cr]);
+    }
+
+    fn steady_luma(
+        &mut self,
+        luma: &WgpuImage,
+        references: &[SteadyReference<'_, WgpuImage>],
+        settings: &SteadyLumaParameters,
+        target: &mut WgpuImage,
+    ) {
+        let dummy = self.dummy.clone();
+        let count = references.len().min(REFERENCES);
+        let mut values = parameters(&[[
+            count as f32,
+            settings.patch_sigma,
+            settings.point_sigma,
+            settings.block_sigma,
+        ]]);
+        let mut inputs = [&dummy; 1 + 2 * REFERENCES];
+        inputs[0] = luma;
+        for (slot, item) in references.iter().take(count).enumerate() {
+            inputs[1 + slot] = item.planes[0];
+            inputs[1 + REFERENCES + slot] = item.vectors;
+            values[1 + slot][0] = item.weight;
+        }
+        self.run(Kernel::SteadyLuma, &inputs, &values, &[target]);
     }
 
     fn detail_residual(

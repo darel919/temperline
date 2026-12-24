@@ -20,6 +20,7 @@ kernels! {
     FuseChroma => "fuseChroma",
     Calm => "calmColour",
     Steady => "steadyColour",
+    SteadyLuma => "steadyLuma",
     Residual => "detailResidual",
     Trust => "detailTrust",
     Correct => "detailCorrect",
@@ -32,4 +33,6 @@ kernels! {
     Warp => "warp",
     Sharpen => "sharpen",
     Store => "storePlane",
+    StorePair => "storePair",
+    Blend => "blendUpscale",
 }

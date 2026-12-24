@@ -6,6 +6,7 @@ use crate::EngineError;
 
 const LARGEST_SIDE: usize = 8192;
 const SMALLEST_SIDE: usize = 16;
+const REMASTER_SHARPENING: f32 = 1.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DetailLevel {
@@ -55,7 +56,12 @@ impl EngineConfiguration {
     }
 
     pub(crate) fn sharpening(&self) -> f32 {
-        self.detail.strength() * if self.recovers_detail() { 0.5 } else { 1.0 }
+        let share = if self.recovers_detail() {
+            REMASTER_SHARPENING
+        } else {
+            1.0
+        };
+        self.detail.strength() * share
     }
 
     pub(crate) fn detail_raster(&self) -> Raster {

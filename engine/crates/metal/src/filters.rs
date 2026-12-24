@@ -6,9 +6,10 @@ use objc2_metal::MTLPixelFormat;
 use temperline_colour::ColourTable;
 use temperline_gpu::{
     Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
-    PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes, WarpParameters,
+    PlaneKind, ResidualParameters, ScaleParameters, SteadyLumaParameters, SteadyReference,
+    StoredPlanes, WarpParameters,
 };
-use temperline_model::Plane;
+use temperline_model::{Plane, Raster};
 
 use crate::commands::Bind::{self, Read, Write};
 use crate::fusion::REFERENCES;
@@ -20,6 +21,15 @@ use crate::{MetalBackend, MetalPending};
 const OBSERVATIONS: usize = 7;
 const PIPELINE_DEPTH: usize = 4;
 const LARGEST_SIDE: usize = 16384;
+const LARGEST_HALF: f32 = 65504.0;
+const HALF_EXPONENT_SHIFT: f32 = f32::from_bits((127 - 112) << 23);
+
+fn half_bits(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = (bits >> 16) as u16 & 0x8000;
+    let magnitude = f32::from_bits(bits & 0x7fff_ffff).min(LARGEST_HALF) * HALF_EXPONENT_SHIFT;
+    sign | ((magnitude.to_bits() + 0x1000) >> 13) as u16
+}
 
 fn parity(value: usize) -> Parameters {
     Parameters::new().int(value as i32)
@@ -97,12 +107,13 @@ impl FilterBackend for MetalBackend {
     }
 
     fn write_vectors(&mut self, vectors: &[[f32; 4]], target: &mut MetalImage) {
-        let shape = Shape::flat(MTLPixelFormat::RGBA32Float, target.width(), target.height());
-        let bytes = vectors.as_flattened();
-        // SAFETY: any `f32` slice may be viewed as its bytes, four per value, for the same lifetime.
-        let bytes =
-            unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), size_of_val(bytes)) };
-        self.stage(shape.shared(), bytes, target);
+        let shape = Shape::flat(MTLPixelFormat::RGBA16Float, target.width(), target.height());
+        let bytes: Vec<u8> = vectors
+            .as_flattened()
+            .iter()
+            .flat_map(|&value| half_bits(value).to_le_bytes())
+            .collect();
+        self.stage(shape.shared(), &bytes, target);
     }
 
     fn deinterlace(
@@ -171,6 +182,49 @@ impl FilterBackend for MetalBackend {
             binds[5 + 3 * REFERENCES + slot] = Read(&item.vectors.texture);
         }
         self.dispatch(Kernel::Steady, &binds, values, &steady_cb.texture);
+    }
+
+    fn steady_luma(
+        &mut self,
+        luma: &MetalImage,
+        references: &[SteadyReference<'_, MetalImage>],
+        settings: &SteadyLumaParameters,
+        target: &mut MetalImage,
+    ) {
+        let references = &references[..references.len().min(REFERENCES)];
+        let values = Parameters::new()
+            .int(references.len() as i32)
+            .slots::<REFERENCES>(references.iter().map(|item| item.weight))
+            .floats(&[
+                settings.patch_sigma,
+                settings.point_sigma,
+                settings.block_sigma,
+            ]);
+        let dummy = self.dummy.clone();
+        let mut binds = [Read(&dummy); 2 + 2 * REFERENCES];
+        binds[0] = Read(&luma.texture);
+        binds[1] = Write(&target.texture);
+        for (slot, item) in references.iter().enumerate() {
+            binds[2 + slot] = Read(&item.planes[0].texture);
+            binds[2 + REFERENCES + slot] = Read(&item.vectors.texture);
+        }
+        self.dispatch(Kernel::SteadyLuma, &binds, values, &target.texture);
+    }
+
+    fn prepare_upscale(&mut self, source: Raster) -> usize {
+        self.open_upscaler(source)
+    }
+
+    fn begin_upscale(&mut self, planes: [&MetalImage; 3]) {
+        self.start_upscale(planes.map(|plane| &plane.texture));
+    }
+
+    fn cancel_upscales(&mut self) {
+        self.abandon_upscales();
+    }
+
+    fn blend_upscale(&mut self, detail: &MetalImage, share: f32, target: &mut MetalImage) {
+        self.finish_upscale(&detail.texture, share, &target.texture);
     }
 
     fn detail_residual(
