@@ -103,7 +103,6 @@ Every push to `main` that passes CI publishes a signed release that installed ap
 ## Not yet verified
 
 - The Mac window with the Rust engine: preview, playback, sound and scrubbing.
-
 - Picture, detail and Auto Colour have not been judged by eye on the owner's footage, and QTGMC has not been compared.
 - A real split recording, and sustained speed over 30 minutes.
 - AC-3 playback in QuickTime, DaVinci Resolve and Premiere Pro, and preview sound by ear.
