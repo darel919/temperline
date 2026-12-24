@@ -85,7 +85,11 @@ struct PreviewPlayerTests {
                 url: url, analysis: analysis, settings: unchanged, size: .hd720, detail: .off))
 
         await player.play()
-        try await Task.sleep(for: .seconds(4))
+        let deadline = ContinuousClock.now + .seconds(30)
+        while stillsAfterEnd.withLock({ $0 }) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        _ = await player.currentTime
         let stills = stillsAfterEnd.withLock { $0 }
         await player.stop()
 
