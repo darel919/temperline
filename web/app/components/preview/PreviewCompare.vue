@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { nextTick, ref, useId, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
+import type { Still } from '~/preview/still'
 
 const props = defineProps<{
-  before: ImageBitmap | null
-  after: ImageBitmap | null
+  before: Still | null
+  after: Still | null
   aspect: number
 }>()
 
@@ -16,28 +17,25 @@ const labelId = useId()
 const KEYBOARD_STEP = 2
 const dragPointer = ref<number | null>(null)
 
-function paint(canvas: HTMLCanvasElement | null, bitmap: ImageBitmap | null): void {
-  if (!canvas || !bitmap) return
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  const renderer = canvas.getContext('bitmaprenderer')
-  renderer?.transferFromImageBitmap(bitmap)
+function paint(canvas: HTMLCanvasElement | null, still: Still | null): void {
+  if (!canvas || !still) return
+  const context = canvas.getContext('2d')
+  if (!context) return
+  if (canvas.width !== still.width) canvas.width = still.width
+  if (canvas.height !== still.height) canvas.height = still.height
+  context.drawImage(still.source, still.left, 0, still.width, still.height, 0, 0, still.width, still.height)
 }
 
 watch(
   () => props.before,
-  async (bitmap) => {
-    await nextTick()
-    paint(beforeCanvas.value, bitmap)
-  },
+  (still) => paint(beforeCanvas.value, still),
+  { flush: 'post' },
 )
 
 watch(
   () => props.after,
-  async (bitmap) => {
-    await nextTick()
-    paint(afterCanvas.value, bitmap)
-  },
+  (still) => paint(afterCanvas.value, still),
+  { flush: 'post' },
 )
 
 function clampSplit(value: number): number {

@@ -2,10 +2,11 @@
 
 import { PROXY_CODEC } from '~/engine/encoder/proxyCodec'
 import type { ProxyTrack } from '~/preview/proxyTrack'
+import type { Still } from '~/preview/still'
 
 export interface PicturePair {
-  before: ImageBitmap
-  after: ImageBitmap
+  before: Still
+  after: Still
 }
 
 const LOOKAHEAD = 6
@@ -45,7 +46,7 @@ export class ProxyDecoder {
     await this.awaitFrame(wanted)
     if (this.failure) throw this.failure
     while (this.frames.length > 1 && this.frames[1]!.timestamp <= wanted) this.frames.shift()!.close()
-    return this.frames[0] ? await split(this.frames[0]) : null
+    return this.frames[0] ? halves(this.frames[0]) : null
   }
 
   private aim(index: number, wanted: number): void {
@@ -120,12 +121,11 @@ export class ProxyDecoder {
   }
 }
 
-async function split(frame: VideoFrame): Promise<PicturePair> {
+function halves(frame: VideoFrame): PicturePair {
   const width = frame.displayWidth / 2
   const height = frame.displayHeight
-  const [before, after] = await Promise.all([
-    createImageBitmap(frame, 0, 0, width, height),
-    createImageBitmap(frame, width, 0, width, height),
-  ])
-  return { before, after }
+  return {
+    before: { source: frame.clone(), left: 0, width, height },
+    after: { source: frame.clone(), left: width, width, height },
+  }
 }

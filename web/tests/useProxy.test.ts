@@ -14,10 +14,8 @@ mock.module('~/conversion/engineClient', () => ({
   },
 }))
 mock.module('~/clips/clipItem', () => ({ plainCopy: <T>(value: T) => JSON.parse(JSON.stringify(value)) as T }))
-mock.module('~/engine/encoder/proxyCodec', () => ({ PROXY_BYTE_BUDGET: 1 }))
 mock.module('~/feedback/messageOf', () => ({ messageOf: String }))
 mock.module('~/feedback/notices', () => ({ notify: () => {} }))
-mock.module('~/preview/proxyDecoder', () => ({ ProxyDecoder: class {} }))
 const proxyTrack = await import('../app/preview/proxyTrack')
 mock.module('~/preview/proxyTrack', () => proxyTrack)
 

@@ -7,6 +7,7 @@ import { requestPreviewFrame } from '~/preview/previewRequest'
 import type { JobOutcome } from '~/conversion/engineJob'
 import { useProxy } from '~/preview/useProxy'
 import type { PicturePair } from '~/preview/proxyDecoder'
+import { closeStills, wholeStill, type Still } from '~/preview/still'
 
 export interface PreviewSource {
   clip: ComputedRef<ClipItem | null>
@@ -24,14 +25,10 @@ export interface PreviewRange {
 
 const SETTLE_MS = 250
 
-function closeBitmaps(...bitmaps: (ImageBitmap | null | undefined)[]): void {
-  for (const bitmap of bitmaps) bitmap?.close()
-}
-
 export function usePreview(source: PreviewSource) {
   const position = ref(0)
-  const before = shallowRef<ImageBitmap | null>(null)
-  const after = shallowRef<ImageBitmap | null>(null)
+  const before = shallowRef<Still | null>(null)
+  const after = shallowRef<Still | null>(null)
   const reduced = ref(false)
   const loading = ref(false)
   const playing = ref(false)
@@ -66,7 +63,7 @@ export function usePreview(source: PreviewSource) {
   }
 
   function showPictures(pictures: PicturePair, draft: boolean): void {
-    closeBitmaps(before.value, after.value)
+    closeStills(before.value, after.value)
     before.value = pictures.before
     after.value = pictures.after
     reduced.value = draft
@@ -90,12 +87,13 @@ export function usePreview(source: PreviewSource) {
 
   function settle(id: string, outcome: JobOutcome): void {
     if (outcome.type === 'previewed') {
+      const pictures = { before: wholeStill(outcome.before), after: wholeStill(outcome.after) }
       if (id !== latestId) {
-        closeBitmaps(outcome.before, outcome.after)
+        closeStills(pictures.before, pictures.after)
         return
       }
       loading.value = false
-      showPictures(outcome, outcome.reduced)
+      showPictures(pictures, outcome.reduced)
       return
     }
     if (id !== latestId) return
@@ -110,7 +108,7 @@ export function usePreview(source: PreviewSource) {
     const pictures = await proxy.picturesAt(seconds)
     if (!pictures) return
     if (!current()) {
-      closeBitmaps(pictures.before, pictures.after)
+      closeStills(pictures.before, pictures.after)
       return
     }
     latestId = ''
@@ -216,7 +214,7 @@ export function usePreview(source: PreviewSource) {
   onUnmounted(() => {
     if (settleTimer !== null) clearTimeout(settleTimer)
     halt()
-    closeBitmaps(before.value, after.value)
+    closeStills(before.value, after.value)
   })
 
   const preparing = computed(() => {
