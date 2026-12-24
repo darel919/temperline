@@ -87,12 +87,14 @@ final class AppModel {
     let updates = UpdateModel()
 
     let analysisGate = AnalysisGate(limit: 2)
+    let thumbnailGate = AnalysisGate(limit: 2)
     let clipCache = ClipCache(directory: AppPaths.support.appendingPathComponent("Clips", isDirectory: true))
     var locations: [UUID: EntryLocation] = [:]
     var analysisTasks: [UUID: Task<Void, Never>] = [:]
     var queueSaveTask: Task<Void, Never>?
     var playheadTask: Task<Void, Never>?
     var previewUpdateTask: Task<Void, Never>?
+    var preferenceTask: Task<Void, Never>?
     var exportedPreviewBusy = false
     var monitorTask: Task<Void, Never>?
     var previewLoadedURL: URL?

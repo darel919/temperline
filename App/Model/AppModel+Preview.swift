@@ -58,8 +58,18 @@ extension AppModel {
     func selectionChanged() {
         let selected = selectedEntry?.id
         previewedID = selected
-        Task { await analysisGate.prefer(selected) }
+        prioritise(selection.isEmpty ? [selected].compactMap { $0 } : selectedEntries.map(\.id))
         loadPreviewForSelection()
+    }
+
+    private func prioritise(_ ids: [UUID]) {
+        preferenceTask?.cancel()
+        preferenceTask = Task { [analysisGate, thumbnailGate] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await analysisGate.prefer(ids)
+            await thumbnailGate.prefer(ids)
+        }
     }
 
     func loadPreviewForSelection() {
