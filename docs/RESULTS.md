@@ -12,9 +12,9 @@ The Mac app and the web app now both run the Rust engine. The Swift engine packa
 |---|---|---|
 | MPEG-2 decode against FFmpeg | At least 50 dB average PSNR, checked by the engine tests | Met |
 | `wgpu` against the CPU reference | 60 to 95 dB PSNR across 8 cases | Met |
-| Deinterlacer, four Xiph clips | +1.62 dB over `bwdif`, never below it, 15% less flicker (mean of the per-clip figures; `crew` alone has 1% more), 62 dB on a still chart | Met |
-| Detail recovery, sharpened, 352x288 sources | +0.06 city, +0.23 crew, +0.54 ice, +0.10 soccer (dB) | Met |
-| Detail recovery, unsharpened, 352x288 sources | +0.09, +0.44, +0.63, +0.19 (dB) | Met |
+| Deinterlacer, four Xiph clips | +1.87 dB over `bwdif`, never below it (lowest clip +0.89 dB), 21% less flicker, still chart test passes | Met |
+| Detail recovery, sharpened, 352x288 sources | +0.06 city, +0.14 crew, +0.48 ice, +0.02 soccer (dB) | Met |
+| Detail recovery, unsharpened, 352x288 sources | +0.10, +0.36, +0.57, +0.11 (dB) | Met |
 | Audio | Copied packets byte-identical | Met |
 | Mac speed target, 6x real time for PAL to 720p HEVC | 12x without Remaster, about 7.5x with it | Met on an idle machine |
 | Memory while converting | About 400 MB peak footprint with Remaster | Met |
@@ -147,6 +147,14 @@ These were in the Swift engine and are fixed in Rust, each with a test.
 ## Camera footage on the Mac
 
 The app analysed 109 clips from a camera card without a crash, at about 520 MB resident. One 18-second 16:9 PAL clip exported as 912 frames at 50p, HEVC Main 10 at 1280x720, with BT.601 tagged and the AC-3 packets byte-identical.
+
+## Lines in moving areas, and export quality
+
+A camera clip filmed from a car had fine horizontal lines wherever the scenery moved fast. The deinterlacer borrowed lines from neighbouring fields whose brightness did not match the current field. It now matches them before blending. The draft preview never showed this, because it uses one field.
+
+The HEVC quality setting rose from 0.6 to 0.65. On that clip VMAF against a near-lossless encode went from 96.3 to 97.9, and the file from 12.7 to 18.3 MB, against a 22.9 MB source. The speed tables above were measured before this change.
+
+Still open: with grain over fine still detail, such as a timestamp in a test pattern, static areas are treated as moving and small text is garbled. Widening the stillness limits by the measured grain fixed the text but cost 0.37 dB on the deinterlacer gate, so it was not used.
 
 ## Not tested
 

@@ -10,7 +10,7 @@ use temperline_model::{
 
 use session::Session;
 
-pub const HEVC_QUALITY: f32 = 0.6;
+pub const HEVC_QUALITY: f32 = 0.65;
 pub const H264_QUALITY: f32 = 0.7;
 
 #[derive(Default)]

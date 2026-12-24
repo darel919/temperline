@@ -5,7 +5,7 @@ use temperline_colour::ManualAdjustment;
 use temperline_gpu::DetailLevel;
 use temperline_model::{ClipInfo, DisplayShape, ScanSource, ScanType, VideoCodec};
 
-const HEVC_QUALITY: f32 = 0.6;
+const HEVC_QUALITY: f32 = 0.65;
 const H264_QUALITY: f32 = 0.7;
 const PERCENT: f64 = 100.0;
 
