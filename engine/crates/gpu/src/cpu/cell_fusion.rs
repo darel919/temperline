@@ -11,6 +11,7 @@ const APRON: isize = 4;
 const STILL_LOW: f32 = 1.5 / 255.0;
 const STILL_HIGH: f32 = 4.0 / 255.0;
 const SLOTS: usize = 6;
+const LEVEL_SHARE: f32 = 0.25;
 
 type Row = [f32; CELL];
 type References<'a, 'b> = &'a [FusionReference<'b, CpuImage>];
@@ -112,7 +113,8 @@ impl Line<'_> {
         reference: &FusionReference<'_, CpuImage>,
         left: isize,
         shift: [f32; 2],
-    ) -> Row {
+    ) -> [Row; 2] {
+        let mut level = [0.0; CELL];
         let apart: Row = std::array::from_fn(|lane| {
             let x = left + lane as isize;
             let at = [x as f32 + 0.5 + shift[0], self.y as f32 + 0.5 + shift[1]];
@@ -120,14 +122,16 @@ impl Line<'_> {
                 self.guess.get(x, self.y - 1) - bilinear(reference.plane, at[0], at[1] - 1.0);
             let below =
                 self.guess.get(x, self.y + 1) - bilinear(reference.plane, at[0], at[1] + 1.0);
+            level[lane] = -LEVEL_SHARE * (above + below);
             above.abs() + below.abs()
         });
-        std::array::from_fn(|lane| {
+        let trusted = std::array::from_fn(|lane| {
             let around =
                 apart[lane.saturating_sub(1)] + apart[lane] + apart[(lane + 1).min(CELL - 1)];
             let error = around / 6.0 / self.parameters.local_sigma;
             (-error * error).exp()
-        })
+        });
+        [trusted, level]
     }
 
     fn blend(
@@ -150,11 +154,12 @@ impl Line<'_> {
         for lane in 0..CELL {
             let x = (left + lane as isize) as f32 + 0.5;
             let across = (lane as f32 + 0.5) / CELL as f32;
-            let trust = trusts[usize::from(across >= 0.5)][lane];
+            let [trusted, level] = &trusts[usize::from(across >= 0.5)];
+            let (trust, expected) = (trusted[lane], spatial[lane] + level[lane]);
             let mut add = |weight: f32, shift: [f32; 2]| {
                 let at = [x + shift[0], self.y as f32 + 0.5 + shift[1]];
                 let value = bilinear(reference.plane, at[0], at[1]);
-                sums.value[lane] += weight * (value - spatial[lane]);
+                sums.value[lane] += weight * (value - expected);
                 sums.weight[lane] += weight;
             };
             if uniform {

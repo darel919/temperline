@@ -5,6 +5,7 @@ using namespace metal;
 
 constant int cellWidth = 8;
 constant int apron = 4;
+constant half levelShare = 0.25h;
 
 static inline half3 spread(half value, uint lane, uint column) {
     half left = simd_shuffle(value, ushort(column > 0 ? lane - 1 : lane));
@@ -88,16 +89,17 @@ kernel void fuseCells(
             }
             if (strongest <= 0.0h) { continue; }
             float2 moved = pixel + float2(found[nearest].xy);
-            half up = abs(above - references[index].sample(bilinear, moved - float2(0, 1)).r);
-            half down = abs(below - references[index].sample(bilinear, moved + float2(0, 1)).r);
-            half3 around = spread(up + down, lane, local.x);
+            half up = references[index].sample(bilinear, moved - float2(0, 1)).r - above;
+            half down = references[index].sample(bilinear, moved + float2(0, 1)).r - below;
+            half expected = spatial + levelShare * (up + down);
+            half3 around = spread(abs(up) + abs(down), lane, local.x);
             float error = float(around.x + around.y + around.z) / 6.0 / parameters.localSigma;
             half trust = half(exp(-error * error));
             if (all(found[0].xy == found[1].xy) && all(found[0].xy == found[2].xy) && all(found[0].xy == found[3].xy)) {
                 half upper = mix(found[0].z, found[1].z, half(blend.x));
                 half lower = mix(found[2].z, found[3].z, half(blend.x));
                 half weight = mix(upper, lower, half(blend.y)) * trust;
-                sum += weight * (references[index].sample(bilinear, pixel + float2(found[0].xy)).r - spatial);
+                sum += weight * (references[index].sample(bilinear, pixel + float2(found[0].xy)).r - expected);
                 total += weight;
                 continue;
             }
@@ -106,7 +108,7 @@ kernel void fuseCells(
                 float along = (at & 1) ? blend.x : 1.0 - blend.x;
                 float beside = (at >> 1) ? blend.y : 1.0 - blend.y;
                 half weight = half(along * beside) * found[at].z * trust;
-                sum += weight * (references[index].sample(bilinear, pixel + float2(found[at].xy)).r - spatial);
+                sum += weight * (references[index].sample(bilinear, pixel + float2(found[at].xy)).r - expected);
                 total += weight;
             }
         }

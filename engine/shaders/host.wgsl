@@ -16,6 +16,7 @@
 
 const STILL_LOW: f32 = 1.5 / 255.0;
 const STILL_HIGH: f32 = 4.0 / 255.0;
+const LEVEL_SHARE: f32 = 0.25;
 
 struct Lanes {
     x: vec3<i32>,
@@ -127,8 +128,9 @@ fn cell_stillness(at: vec2<i32>, lanes: Lanes, found: Counts) -> vec2<f32> {
     return vec2<f32>(woven, 1.0 - smoothstep(STILL_LOW, STILL_HIGH, around));
 }
 
-fn trust(plane: texture_2d<f32>, at: vec2<i32>, lanes: Lanes, shift: vec2<f32>) -> f32 {
+fn trust(plane: texture_2d<f32>, at: vec2<i32>, lanes: Lanes, shift: vec2<f32>) -> vec2<f32> {
     var apart = vec3<f32>(0.0);
+    var level = 0.0;
     for (var dy = -1; dy <= 1; dy += 2) {
         let known = three(guess, lanes.x, at.y + dy);
         let row = f32(at.y + dy) + 0.5 + shift.y;
@@ -137,9 +139,10 @@ fn trust(plane: texture_2d<f32>, at: vec2<i32>, lanes: Lanes, shift: vec2<f32>) 
             bilinear(plane, vec2<f32>(f32(lanes.x.y) + 0.5 + shift.x, row)).r,
             bilinear(plane, vec2<f32>(f32(lanes.x.z) + 0.5 + shift.x, row)).r);
         apart += abs(known - found);
+        level += found.y - known.y;
     }
     let error = (apart.x + apart.y + apart.z) / 6.0 / params.v[0].w;
-    return exp(-error * error);
+    return vec2<f32>(exp(-error * error), LEVEL_SHARE * level);
 }
 
 fn borrowed(plane: texture_2d<f32>, field: texture_2d<f32>, index: i32, at: vec2<i32>, lanes: Lanes, spatial: f32) -> vec2<f32> {
@@ -166,13 +169,15 @@ fn borrowed(plane: texture_2d<f32>, field: texture_2d<f32>, index: i32, at: vec2
         return vec2<f32>(0.0);
     }
     let nearest = select(0, 1, blend.x >= 0.5) + select(0, 2, blend.y >= 0.5);
-    let trusted = trust(plane, at, lanes, shifts[nearest]);
+    let matched = trust(plane, at, lanes, shifts[nearest]);
+    let trusted = matched.x;
+    let expected = spatial + matched.y;
     let centre = vec2<f32>(at) + 0.5;
     if uniform_shift {
         let upper = mix(weights[0], weights[1], blend.x);
         let lower = mix(weights[2], weights[3], blend.x);
         let weight = mix(upper, lower, blend.y) * trusted;
-        return vec2<f32>(weight * (bilinear(plane, centre + shifts[0]).r - spatial), weight);
+        return vec2<f32>(weight * (bilinear(plane, centre + shifts[0]).r - expected), weight);
     }
     var sum = vec2<f32>(0.0);
     for (var corner = 0; corner < 4; corner++) {
@@ -182,7 +187,7 @@ fn borrowed(plane: texture_2d<f32>, field: texture_2d<f32>, index: i32, at: vec2
         let along = select(1.0 - blend.x, blend.x, (corner & 1) == 1);
         let beside = select(1.0 - blend.y, blend.y, (corner >> 1u) == 1);
         let weight = along * beside * weights[corner] * trusted;
-        sum += vec2<f32>(weight * (bilinear(plane, centre + shifts[corner]).r - spatial), weight);
+        sum += vec2<f32>(weight * (bilinear(plane, centre + shifts[corner]).r - expected), weight);
     }
     return sum;
 }
