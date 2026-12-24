@@ -18,7 +18,6 @@ mock.module('~/engine/encoder/proxyCodec', () => ({ PROXY_BYTE_BUDGET: 1 }))
 mock.module('~/feedback/messageOf', () => ({ messageOf: String }))
 mock.module('~/feedback/notices', () => ({ notify: () => {} }))
 mock.module('~/preview/proxyDecoder', () => ({ ProxyDecoder: class {} }))
-mock.module('~/preview/proxyTrack', () => ({ ProxyTrack: class {} }))
 
 const { useProxy } = await import('../app/preview/useProxy')
 
