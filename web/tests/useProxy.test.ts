@@ -50,3 +50,58 @@ test('a clip too slow to preview does not turn previews off for other clips', as
   expect(requests()).toHaveLength(2)
   scope.stop()
 })
+
+test('playback waits for a preview that is about to reach the playhead', async () => {
+  const scope = effectScope()
+  const proxy = scope.run(() =>
+    useProxy({
+      clip: computed(() => clipNamed('arriving')) as never,
+      output: computed(() => ({ detail: 'natural' })) as never,
+      eligible: computed(() => true),
+      yielding: computed(() => false),
+    }),
+  )!
+  expect(proxy.arriving(1)).toBe(false)
+  await new Promise((resolve) => setTimeout(resolve, 850))
+
+  expect(proxy.arriving(1)).toBe(true)
+  expect(proxy.arriving(60)).toBe(false)
+  scope.stop()
+})
+
+test('a prepared preview is reused when its clip is selected again', async () => {
+  const delay = () => new Promise((resolve) => setTimeout(resolve, 850))
+  const requests = () => posted.filter((request) => request.type === 'proxy')
+  const first = { ...clipNamed('first'), settings: { remaster: true } }
+  const clip = ref(first)
+  const scope = effectScope()
+  const proxy = scope.run(() =>
+    useProxy({
+      clip: computed(() => clip.value) as never,
+      output: computed(() => ({ detail: 'natural' })) as never,
+      eligible: computed(() => true),
+      yielding: computed(() => false),
+    }),
+  )!
+  await delay()
+  const id = requests().at(-1)!.id
+  const chunk = { seconds: 2, keyframe: true, data: new Uint8Array(8) }
+  deliver({ type: 'proxyChunks', id, width: 2, height: 2, chunks: [chunk] })
+  deliver({ type: 'proxyEnded', id, complete: true })
+  const made = requests().length
+
+  clip.value = { ...clipNamed('second'), settings: { remaster: true } }
+  await nextTick()
+  clip.value = first
+  await nextTick()
+  await delay()
+  expect(proxy.covers(2)).toBe(true)
+  expect(requests()).toHaveLength(made)
+
+  clip.value = { ...first, settings: { remaster: false } }
+  await nextTick()
+  expect(proxy.covers(2)).toBe(false)
+  await delay()
+  expect(requests()).toHaveLength(made + 1)
+  scope.stop()
+})

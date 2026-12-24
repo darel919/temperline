@@ -20,6 +20,8 @@ pub(crate) const ORANGE_AXIS: Vec2 = Vec2::new(-FRAC_1_SQRT_2, FRAC_1_SQRT_2);
 const FULL_AGREEMENT_DEGREES: f64 = 3.0;
 const NO_AGREEMENT_DEGREES: f64 = 8.0;
 const MINIMUM_ESTIMATE: f32 = 0.002;
+const CAMERA_WARMTH: f32 = 0.02;
+const ALREADY_WARM: f32 = 0.015;
 
 pub struct ColourDecider;
 
@@ -56,7 +58,8 @@ impl ColourDecider {
         let mut values = Self::base_values(statistics, confidence, reference);
         limits::apply_protection(&mut values, statistics);
         values = limits::clamped(values);
-        (Self::self_checked(values, statistics), confidence as f32)
+        let checked = Self::self_checked(values, statistics);
+        (warmed(checked, statistics), confidence as f32)
     }
 
     fn tint_estimates(statistics: &ShotStatistics) -> Vec<Vec2> {
@@ -97,12 +100,13 @@ impl ColourDecider {
     fn base_values(statistics: &ShotStatistics, confidence: f64, reference: Vec2) -> ColourValues {
         let scale = confidence as f32;
         let shown = statistics.brightness.displayed();
+        let contrast = contrast_lift(statistics);
         ColourValues {
             black: black_fix(shown),
             white: white_fix(shown),
             gamma: gamma_fix(shown),
-            contrast: contrast_lift(statistics),
-            colour: colour_lift(statistics),
+            contrast,
+            colour: colour_lift(statistics, contrast),
             shadow_tint: cast_correction(statistics.shadow_tint, reference, scale),
             mid_tint: cast_correction(statistics.mid_tint, reference, scale),
             highlight_tint: cast_correction(statistics.highlight_tint, reference, scale),
@@ -163,6 +167,21 @@ fn cast_correction(tint: Vec2, reference: Vec2, confidence: f32) -> Vec2 {
     (GREEN_AXIS * green + ORANGE_AXIS * orange) * confidence
 }
 
+fn warmed(values: ColourValues, statistics: &ShotStatistics) -> ColourValues {
+    let protection = limits::Protection::from_statistics(statistics);
+    if !protection.allows_camera_warmth() {
+        return values;
+    }
+    let warmth_left = (1.0 - statistics.mid_tint.dot(ORANGE_AXIS) / ALREADY_WARM).clamp(0.0, 1.0);
+    let shift = Vec2::new(1.0, -1.0) * (CAMERA_WARMTH * warmth_left);
+    limits::clamped(ColourValues {
+        shadow_tint: values.shadow_tint + shift * 0.5,
+        mid_tint: values.mid_tint + shift,
+        highlight_tint: values.highlight_tint + shift * 0.5,
+        ..values
+    })
+}
+
 fn black_fix(brightness: BrightnessPercentiles) -> f32 {
     if brightness.p0_5 <= 0.02 {
         return 0.0;
@@ -197,11 +216,13 @@ fn contrast_lift(statistics: &ShotStatistics) -> f32 {
     lift
 }
 
-fn colour_lift(statistics: &ShotStatistics) -> f32 {
+fn colour_lift(statistics: &ShotStatistics, contrast: f32) -> f32 {
     let muted = (0.25 - statistics.colourfulness).max(0.0);
-    let mut boost = (0.08 + 0.8 * muted).min(0.25);
+    let mut boost = (0.08 + 1.6 * muted).min(0.5);
     let darkness = (statistics.mean_luma * 3.0).clamp(0.6, 1.0);
-    let noise_hold = 1.0 - (statistics.noise * 6.0).clamp(0.0, 0.6);
+    let noise_hold = 1.0 - (statistics.noise * 10.0).clamp(0.0, 0.75);
     boost *= darkness * noise_hold;
-    1.0 + boost.max(0.02)
+    1.0 + boost
+        .min(self_check::colour_headroom(statistics, contrast))
+        .max(0.02)
 }

@@ -10,6 +10,7 @@ use crate::vec2::Vec2;
 
 const NEWLY_CLIPPED_SHARE: f64 = 0.005;
 const NOISE_INCREASE: f64 = 1.15;
+const NOISE_MARGIN: f64 = 0.001;
 const HEALTHY_COLOURFULNESS: f64 = 0.6;
 const SKIN_CENTRE_DEGREES: f64 = 125.0;
 const SKIN_HALF_WIDTH_DEGREES: f64 = 25.0;
@@ -191,8 +192,16 @@ fn skin_distance(tint: Vec2) -> f64 {
 fn noise_increase(values: &ColourValues, statistics: &ShotStatistics) -> f64 {
     let contrast = f64::from(values.contrast.max(0.01));
     let colour = f64::from(values.colour.max(0.01));
-    let visible_noise = f64::from((statistics.noise * 40.0).clamp(0.2, 1.0));
-    contrast * (1.0 + (colour - 1.0) * 0.8 * visible_noise)
+    contrast * (1.0 + (colour - 1.0) * noise_per_colour(statistics))
+}
+
+fn noise_per_colour(statistics: &ShotStatistics) -> f64 {
+    0.8 * f64::from((statistics.noise * 40.0).clamp(0.2, 1.0))
+}
+
+pub(super) fn colour_headroom(statistics: &ShotStatistics, contrast: f32) -> f32 {
+    let room = (NOISE_INCREASE - NOISE_MARGIN) / f64::from(contrast) - 1.0;
+    (room / noise_per_colour(statistics)).max(0.0) as f32
 }
 
 fn predicted_colourfulness(values: &ColourValues, statistics: &ShotStatistics) -> f64 {

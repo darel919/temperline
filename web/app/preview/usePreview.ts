@@ -128,11 +128,18 @@ export function usePreview(source: PreviewSource) {
     if (proxy.covers(next)) {
       position.value = next
       await showProxy(next, () => playing.value)
+    } else if (proxy.arriving(next)) {
+      holdClock()
     } else if (!loading.value) {
       position.value = next
       requestAt(next)
     }
     if (playing.value) schedule()
+  }
+
+  function holdClock(): void {
+    clockOrigin = position.value
+    clockStart = performance.now()
   }
 
   function schedule(): void {
@@ -164,8 +171,7 @@ export function usePreview(source: PreviewSource) {
   function play(): void {
     if (!source.clip.value?.facts) return
     if (position.value >= range.value.end) position.value = range.value.start
-    clockOrigin = position.value
-    clockStart = performance.now()
+    holdClock()
     playing.value = true
     schedule()
   }

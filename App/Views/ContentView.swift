@@ -50,6 +50,7 @@ struct ContentView: View {
             await model.updates.checkAtLaunch(app: model)
         }
         .onDisappear {
+            model.pausePlayback()
             model.stopMonitor()
         }
     }
