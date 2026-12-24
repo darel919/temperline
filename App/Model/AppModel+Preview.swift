@@ -110,11 +110,7 @@ extension AppModel {
     func togglePlayback() {
         guard preview != nil, previewLoadedURL != nil else { return }
         if isPlaying {
-            isPlaying = false
-            Task {
-                await preview?.pause()
-                await batch?.setPreview(.paused)
-            }
+            pausePlayback()
         } else {
             isPlaying = true
             Task {
@@ -122,6 +118,15 @@ extension AppModel {
                 await batch?.setPreview(.playing)
             }
             startPlayheadUpdates()
+        }
+    }
+
+    func pausePlayback() {
+        guard isPlaying else { return }
+        isPlaying = false
+        Task {
+            await preview?.pause()
+            await batch?.setPreview(.paused)
         }
     }
 

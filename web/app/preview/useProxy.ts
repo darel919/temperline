@@ -9,6 +9,7 @@ import { messageOf } from '~/feedback/messageOf'
 import { notify } from '~/feedback/notices'
 import { ProxyDecoder, type PicturePair } from '~/preview/proxyDecoder'
 import { ProxyTrack } from '~/preview/proxyTrack'
+import { ProxyShelf } from '~/preview/proxyShelf'
 
 export interface ProxySource {
   clip: ComputedRef<ClipItem | null>
@@ -19,6 +20,7 @@ export interface ProxySource {
 
 const DEBOUNCE_MS = 800
 const BYTE_LIMIT = PROXY_BYTE_BUDGET * 1.5
+const ARRIVING_SECONDS = 3
 
 export function useProxy(source: ProxySource) {
   const readySeconds = ref(0)
@@ -27,6 +29,8 @@ export function useProxy(source: ProxySource) {
   let jobId: string | null = null
   let jobName = ''
   let jobClip = ''
+  let jobKey = ''
+  const shelf = new ProxyShelf(PROXY_BYTE_BUDGET)
   let timer: ReturnType<typeof setTimeout> | null = null
   const unavailable = new Set<string>()
 
@@ -51,6 +55,7 @@ export function useProxy(source: ProxySource) {
     jobId = crypto.randomUUID()
     jobName = clip.file.name
     jobClip = clip.id
+    jobKey = selection()
     generating.value = true
     postToEngine({
       type: 'proxy',
@@ -63,7 +68,22 @@ export function useProxy(source: ProxySource) {
 
   function restart(): void {
     discard()
-    timer = setTimeout(start, DEBOUNCE_MS)
+    const held = source.eligible.value ? shelf.take(selection()) : null
+    if (held) {
+      decoder.value = new ProxyDecoder(held)
+      readySeconds.value = held.readySeconds
+    } else timer = setTimeout(start, DEBOUNCE_MS)
+  }
+
+  function selection(): string {
+    const clip = source.clip.value
+    return JSON.stringify([
+      clip?.id,
+      Boolean(clip?.facts),
+      clip ? { ...clip.settings, trim: null } : null,
+      source.output.value.detail,
+      source.eligible.value,
+    ])
   }
 
   function receive(event: WorkerEvent): void {
@@ -77,8 +97,10 @@ export function useProxy(source: ProxySource) {
     } else if (event.type === 'proxyEnded') {
       jobId = null
       generating.value = false
-      if (event.complete && decoder.value) decoder.value.track.complete = true
-      else {
+      if (event.complete && decoder.value) {
+        decoder.value.track.complete = true
+        shelf.put(jobKey, decoder.value.track)
+      } else {
         unavailable.add(jobClip)
         discard()
       }
@@ -104,22 +126,17 @@ export function useProxy(source: ProxySource) {
     }
   }
 
+  function covers(seconds: number): boolean {
+    return decoder.value?.track.covers(seconds) ?? false
+  }
+
+  function arriving(seconds: number): boolean {
+    return generating.value && !covers(seconds) && seconds - readySeconds.value <= ARRIVING_SECONDS
+  }
+
   const stopListening = onEngineEvent(receive)
 
-  watch(
-    () => {
-      const clip = source.clip.value
-      return JSON.stringify([
-        clip?.id,
-        Boolean(clip?.facts),
-        clip ? { ...clip.settings, trim: null } : null,
-        source.output.value.detail,
-        source.eligible.value,
-      ])
-    },
-    restart,
-    { immediate: true },
-  )
+  watch(selection, restart, { immediate: true })
 
   watch(source.yielding, (yielding) => {
     if (!yielding) {
@@ -132,5 +149,5 @@ export function useProxy(source: ProxySource) {
     discard()
   })
 
-  return { readySeconds, generating, covers: (seconds: number) => decoder.value?.track.covers(seconds) ?? false, picturesAt }
+  return { readySeconds, generating, covers, arriving, picturesAt }
 }

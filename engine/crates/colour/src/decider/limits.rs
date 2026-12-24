@@ -10,7 +10,7 @@ const BLACK_DOWN: f32 = 14.0;
 const WHITE_UP: f32 = 22.0;
 const GAMMA_RANGE: (f32, f32) = (0.85, 1.12);
 const CONTRAST_RANGE: (f32, f32) = (1.0, 1.12);
-const COLOUR_RANGE: (f32, f32) = (1.0, 1.25);
+const COLOUR_RANGE: (f32, f32) = (1.0, 1.5);
 pub(super) const TINT_LIMIT: f32 = 0.05;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +40,10 @@ impl Protection {
             self,
             Self::UniformScene | Self::Monochrome | Self::NightShot
         )
+    }
+
+    pub(super) fn allows_camera_warmth(self) -> bool {
+        matches!(self, Self::None | Self::Unsure)
     }
 
     pub(super) fn drift(self, delta: Vec2) -> Vec2 {

@@ -55,9 +55,9 @@ fn random_statistics(rng: &mut Rng) -> ShotStatistics {
 #[test]
 fn neutral_clip_gets_only_lift() {
     let values = primary(&ShotStatistics::default());
-    assert_eq!(values.mid_tint, Vec2::ZERO);
-    assert_eq!(values.shadow_tint, Vec2::ZERO);
-    assert_eq!(values.highlight_tint, Vec2::ZERO);
+    assert_eq!(values.mid_tint, Vec2::new(0.02, -0.02));
+    assert_eq!(values.shadow_tint, values.mid_tint * 0.5);
+    assert_eq!(values.highlight_tint, values.mid_tint * 0.5);
     assert_eq!(values.black, 0.0);
     assert_eq!(values.white, 0.0);
     assert_eq!(values.gamma, 1.0);
@@ -132,9 +132,10 @@ fn conflicting_tints_give_no_cast_correction() {
         ..ShotStatistics::default()
     });
     assert_eq!(correction.confidence, 0.0);
-    assert_eq!(correction.primary().shadow_tint, Vec2::ZERO);
-    assert_eq!(correction.primary().mid_tint, Vec2::ZERO);
-    assert_eq!(correction.primary().highlight_tint, Vec2::ZERO);
+    let neutral = primary(&ShotStatistics::default());
+    assert_eq!(correction.primary().shadow_tint, neutral.shadow_tint);
+    assert_eq!(correction.primary().mid_tint, neutral.mid_tint);
+    assert_eq!(correction.primary().highlight_tint, neutral.highlight_tint);
 }
 
 #[test]
@@ -146,8 +147,9 @@ fn green_cast_is_removed_at_eighty_percent() {
         highlight_tint: tint,
         ..ShotStatistics::default()
     });
-    assert!((values.mid_tint.x - tint.x * 0.8).abs() < 0.002);
-    assert!((values.mid_tint.y - tint.y * 0.8).abs() < 0.002);
+    let removed = values.mid_tint - primary(&ShotStatistics::default()).mid_tint;
+    assert!((removed.x - tint.x * 0.8).abs() < 0.002);
+    assert!((removed.y - tint.y * 0.8).abs() < 0.002);
 }
 
 #[test]
