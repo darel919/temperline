@@ -9,6 +9,8 @@ use objc2::{AllocAnyThread, Encode, Encoding, extern_class, extern_methods};
 use objc2_core_video::CVPixelBuffer;
 use objc2_foundation::{NSArray, NSError, NSNumber};
 
+use crate::surface::pixel_buffer;
+
 const VALID_TIME: u32 = 1;
 
 static STARTING: Mutex<()> = Mutex::new(());
@@ -151,7 +153,18 @@ impl ScalerSession {
             ScalerConfiguration::init(ScalerConfiguration::alloc(), width, height, factor)?;
         let _starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
         drop(Self::open(&configuration)?);
-        Self::open(&configuration)
+        let session = Self::open(&configuration)?;
+        let size = (width as usize, height as usize);
+        session.processes(size, factor as usize).then_some(session)
+    }
+
+    fn processes(&self, (width, height): (usize, usize), factor: usize) -> bool {
+        let source = pixel_buffer(width, height);
+        let target = pixel_buffer(width * factor, height * factor);
+        let (Ok(source), Ok(target)) = (source, target) else {
+            return false;
+        };
+        ScalerJob::new(&source, &target).is_some_and(|job| self.run(&job))
     }
 
     fn open(configuration: &ScalerConfiguration) -> Option<Self> {

@@ -42,7 +42,10 @@ pub(crate) fn texture_cache(
     owned(status, raw)
 }
 
-fn pixel_buffer(width: usize, height: usize) -> Result<CFRetained<CVPixelBuffer>, EngineError> {
+pub(crate) fn pixel_buffer(
+    width: usize,
+    height: usize,
+) -> Result<CFRetained<CVPixelBuffer>, EngineError> {
     let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
     // SAFETY: both keys are immutable constants exported by Core Video.
     let keys = unsafe {
