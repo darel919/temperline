@@ -28,7 +28,6 @@ interface ActiveJob {
 }
 
 interface RunSummary {
-  converted: number
   failures: string[]
 }
 
@@ -141,14 +140,13 @@ export function useConversion(deps: ConversionDeps) {
   }
 
   async function runClips({ clips, sampleSeconds }: RunSummaryInput): Promise<RunSummary> {
-    const summary: RunSummary = { converted: 0, failures: [] }
+    const summary: RunSummary = { failures: [] }
     for (const clip of clips) {
       if (stopRequested) {
         clip.status = 'ready'
         continue
       }
       const outcome = await convertClip(clip, sampleSeconds)
-      if (outcome === 'done') summary.converted += 1
       if (outcome === 'failed') summary.failures.push(`${clip.file.name}: ${clip.message ?? 'failed'}`)
     }
     return summary
@@ -163,11 +161,9 @@ export function useConversion(deps: ConversionDeps) {
     }
   }
 
-  function reportSummary(summary: RunSummary, sampleSeconds: number | null): void {
+  function reportSummary(summary: RunSummary): void {
     if (summary.failures.length > 0) {
       showBlocking(`${summary.failures.length} clip${summary.failures.length === 1 ? '' : 's'} didn't convert`, summary.failures.slice(0, 5))
-    } else if (sampleSeconds === null && summary.converted > 0) {
-      notify(`${summary.converted} clip${summary.converted === 1 ? '' : 's'} converted.`)
     }
   }
 
@@ -193,7 +189,7 @@ export function useConversion(deps: ConversionDeps) {
     } finally {
       endRun(clips)
     }
-    if (summary) reportSummary(summary, sampleSeconds)
+    if (summary) reportSummary(summary)
   }
 
   async function start(): Promise<void> {

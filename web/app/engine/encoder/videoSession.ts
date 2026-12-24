@@ -62,7 +62,6 @@ export class VideoSession {
         height: setup.height,
         luma: new Uint8Array(samples),
         chroma: new Uint8Array(samples / 2),
-        inputTenBit: setup.tenBitInput,
         pal: setup.pal,
       }
       await session.encode(blank, 0)

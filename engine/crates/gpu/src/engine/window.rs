@@ -4,25 +4,27 @@ use std::collections::VecDeque;
 
 use temperline_model::Rational;
 
-use super::planes::{Layer, MAXIMUM_REFERENCES, vector_image};
-use crate::{EngineError, FilterBackend};
+use super::planes::{MAXIMUM_REFERENCES, PlaneSet, vector_image};
+use super::tracking::Tracked;
+use crate::{Channels, EngineError, FilterBackend};
 
 pub(crate) const REACH: usize = 3;
 const OFFSETS: [i32; MAXIMUM_REFERENCES] = [-1, 1, -2, 2, -3, 3];
 
 pub(crate) struct Results<I> {
-    pub refined: Layer<I>,
+    pub refined: I,
     pub vectors: Vec<I>,
-    pub seeded: Vec<i32>,
+    pub fitted: Vec<I>,
 }
 
 pub(crate) struct FieldUnit<I> {
-    pub guess: Layer<I>,
+    pub guess: PlaneSet<I>,
     pub results: Option<Results<I>>,
     pub parity: usize,
     pub index: usize,
     pub shot: u64,
     pub time: Rational,
+    pub tracked: Tracked,
 }
 
 impl<I> FieldUnit<I> {
@@ -31,14 +33,18 @@ impl<I> FieldUnit<I> {
         width: usize,
         height: usize,
     ) -> Result<Self, EngineError> {
-        let results = Results {
-            refined: Layer::new(backend, width, height)?,
-            vectors: (0..MAXIMUM_REFERENCES)
+        let mut vectors = || {
+            (0..MAXIMUM_REFERENCES)
                 .map(|_| vector_image(backend, width, height))
-                .collect::<Result<_, _>>()?,
-            seeded: Vec::with_capacity(MAXIMUM_REFERENCES),
+                .collect::<Result<Vec<_>, _>>()
         };
-        let guess = Layer::new(backend, width, height)?;
+        let (whole, fitted) = (vectors()?, vectors()?);
+        let results = Results {
+            refined: backend.create_image(width, height, Channels::One)?,
+            vectors: whole,
+            fitted,
+        };
+        let guess = PlaneSet::new(backend, width, height)?;
         Ok(Self {
             guess,
             results: Some(results),
@@ -46,6 +52,7 @@ impl<I> FieldUnit<I> {
             index: 0,
             shot: 0,
             time: Rational::ZERO,
+            tracked: Tracked::default(),
         })
     }
 }

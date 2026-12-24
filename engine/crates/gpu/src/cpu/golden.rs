@@ -237,25 +237,30 @@ fn digest(frames: &[OutputFrame]) -> u64 {
 }
 
 const GOLDEN: [(&str, usize, u64); 10] = [
-    ("deinterlace", 20, 1944242911589699962),
-    ("scaled", 20, 10208047266885643215),
-    ("colour", 20, 1170926306955181544),
-    ("stabilised", 20, 14618444226630295523),
-    ("remaster", 20, 17054696000295433011),
-    ("everything", 20, 537236050045727302),
+    ("deinterlace", 20, 4917097017400223864),
+    ("scaled", 20, 13679332343839293712),
+    ("colour", 20, 2956326991875106294),
+    ("stabilised", 20, 839275251810288056),
+    ("remaster", 20, 4562764867206807941),
+    ("everything", 20, 9741669439750726137),
     ("draft", 20, 10011096259947858422),
     ("progressive", 10, 15020469731725154306),
-    ("smallest", 20, 17856328815616729247),
-    ("tenbit", 20, 3681545845870706671),
+    ("smallest", 20, 10000936692819032691),
+    ("tenbit", 20, 9677890417693994916),
 ];
+
+fn digests() -> Result<Vec<(&'static str, usize, u64)>, EngineError> {
+    cases()
+        .iter()
+        .map(|case| {
+            let rendered = render(case, &frames(case.configuration.source))?;
+            Ok((case.name, rendered.len(), digest(&rendered)))
+        })
+        .collect()
+}
 
 #[test]
 fn output_matches_the_reference_bytes() -> Result<(), EngineError> {
-    let mut found = Vec::new();
-    for case in cases() {
-        let rendered = render(&case, &frames(case.configuration.source))?;
-        found.push((case.name, rendered.len(), digest(&rendered)));
-    }
-    assert_eq!(found, GOLDEN);
+    assert_eq!(digests()?, GOLDEN);
     Ok(())
 }

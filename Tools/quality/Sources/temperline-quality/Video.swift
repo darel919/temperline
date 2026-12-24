@@ -2,7 +2,12 @@
 
 import CoreVideo
 import Foundation
-import TemperlineMPEG
+
+struct Plane {
+    var width: Int
+    var height: Int
+    var samples: [UInt8]
+}
 
 struct Picture {
     var luma: Plane
@@ -12,6 +17,7 @@ struct Picture {
 
 enum ToolError: Error {
     case badInput(String)
+    case noPictureBuffer
 }
 
 enum Y4M {

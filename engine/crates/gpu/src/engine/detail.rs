@@ -29,6 +29,17 @@ pub(crate) struct DetailInput<'a, I> {
     pub vectors: &'a [&'a I],
 }
 
+impl<I> DetailInput<'_, I> {
+    fn nearest(&self, count: usize) -> Self {
+        let count = count.min(self.references.len()).min(self.vectors.len());
+        Self {
+            references: &self.references[..count],
+            vectors: &self.vectors[..count],
+            ..*self
+        }
+    }
+}
+
 impl<I> DetailRecovery<I> {
     pub fn new<B: FilterBackend<Image = I>>(
         backend: &mut B,
@@ -63,6 +74,7 @@ impl<I> DetailRecovery<I> {
         &mut self,
         backend: &mut B,
         input: &DetailInput<'_, I>,
+        borrowed: [usize; PASSES],
     ) {
         resample_up(
             backend,
@@ -77,8 +89,9 @@ impl<I> DetailRecovery<I> {
             residuals: &mut self.residuals,
             trusted: &mut self.trusted,
         };
-        pass.run(backend, input, &self.initial, first);
-        pass.run(backend, input, first, second);
+        let [wide, narrow] = borrowed.map(|count| input.nearest(count));
+        pass.run(backend, &wide, &self.initial, first);
+        pass.run(backend, &narrow, first, second);
         backend.detail_range(&self.initial, &mut self.range);
         backend.detail_limit(second, &self.range, &mut self.result);
     }
@@ -162,7 +175,7 @@ impl<I> Pass<'_, I> {
             let parameters = parameters(reference.parity);
             backend.detail_residual(
                 estimate,
-                reference.layer.set.luma(),
+                reference.planes[0],
                 Some(vectors),
                 &parameters,
                 residual,

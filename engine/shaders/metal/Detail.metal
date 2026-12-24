@@ -43,15 +43,9 @@ kernel void detailResidual(
         return;
     }
     float2 factor = float2(parameters.factorX, parameters.factorY);
-    float2 spread = sqrt(max(factor * factor - 1.0, 0.0));
-    float expected = 0;
-    for (int row = -1; row <= 1; row++) {
-        for (int column = -1; column <= 1; column++) {
-            expected += estimate.sample(linearPixels, position * factor + float2(column, row) / 3.0 * spread).r;
-        }
-    }
+    float expected = estimate.sample(linearPixels, position * factor).r;
     float block = error / blockAgreement;
-    float difference = field.read(uint2(id.x, line)).r - expected / 9.0;
+    float difference = field.read(uint2(id.x, line)).r - expected;
     residual.write(float4(difference, exp(-block * block), 0, 0), id);
 }
 

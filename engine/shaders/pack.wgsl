@@ -20,19 +20,25 @@ fn quantised(index: i32, row: i32) -> u32 {
     return u32(clamp(floor(shifted + 0.5), 0.0, params.v[0].y));
 }
 
-fn byte(offset: i32, row: i32) -> f32 {
-    if params.v[0].w < 0.5 {
-        return f32(quantised(offset, row)) / 255.0;
+fn packed(row: i32, first: i32) -> vec4<f32> {
+    let mode = i32(params.v[0].w);
+    if mode == 1 {
+        let low = quantised(first / 2, row) << 6u;
+        let high = quantised(first / 2 + 1, row) << 6u;
+        return vec4<f32>(
+            f32(low & 255u), f32(low >> 8u), f32(high & 255u), f32(high >> 8u));
     }
-    let code = quantised(offset / 2, row) << 6u;
-    let shift = u32(offset % 2) * 8u;
-    return f32((code >> shift) & 255u) / 255.0;
+    var codes = vec4<u32>(
+        quantised(first, row), quantised(first + 1, row),
+        quantised(first + 2, row), quantised(first + 3, row));
+    if mode == 2 {
+        codes = min((codes + vec4<u32>(2u)) >> vec4<u32>(2u), vec4<u32>(255u));
+    }
+    return vec4<f32>(codes);
 }
 
 @fragment
 fn pack(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let at = vec2<i32>(position.xy);
-    let first = at.x * 4;
-    return vec4<f32>(
-        byte(first, at.y), byte(first + 1, at.y), byte(first + 2, at.y), byte(first + 3, at.y));
+    return packed(at.y, at.x * 4) / 255.0;
 }

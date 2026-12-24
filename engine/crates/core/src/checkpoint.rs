@@ -4,6 +4,8 @@ use std::future::Future;
 
 use temperline_model::{EncodedSample, Rational, VideoCodec};
 
+use crate::bytes::{Reader, put_slice, put_time};
+
 const MAGIC: &[u8; 4] = b"TLC1";
 
 pub trait Checkpoints {
@@ -103,40 +105,5 @@ impl Chunk {
             configuration,
             samples,
         })
-    }
-}
-
-fn put_time(bytes: &mut Vec<u8>, time: Rational) {
-    bytes.extend(time.numerator().to_le_bytes());
-    bytes.extend(time.denominator().to_le_bytes());
-}
-
-fn put_slice(bytes: &mut Vec<u8>, slice: &[u8]) {
-    bytes.extend((slice.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(slice);
-}
-
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn take(&mut self, length: usize) -> Option<&'a [u8]> {
-        let (head, tail) = self.0.split_at_checked(length)?;
-        self.0 = tail;
-        Some(head)
-    }
-
-    fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
-        self.take(N)?.try_into().ok()
-    }
-
-    fn slice(&mut self) -> Option<&'a [u8]> {
-        let length = u32::from_le_bytes(self.array()?);
-        self.take(length as usize)
-    }
-
-    fn time(&mut self) -> Option<Rational> {
-        let numerator = i64::from_le_bytes(self.array()?);
-        let denominator = i64::from_le_bytes(self.array()?);
-        (denominator > 0).then(|| Rational::new(numerator, denominator))
     }
 }

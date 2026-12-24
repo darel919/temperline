@@ -134,12 +134,6 @@ impl F4 {
     }
 
     #[inline(always)]
-    pub fn deinterleave(values: &[f32; 16]) -> [Self; 4] {
-        let (rows, _) = values.as_chunks::<4>();
-        Self::transpose([0, 1, 2, 3].map(|row| Self::load(&rows[row])))
-    }
-
-    #[inline(always)]
     pub fn neighbours(self, length: usize) -> [[usize; 4]; 2] {
         let last = i32x4_splat(i32::try_from(length.saturating_sub(1)).unwrap_or(i32::MAX));
         let first = i32x4_splat(0);

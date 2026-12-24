@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use js_sys::{Array, Uint8Array};
 use temperline_model::{
     EncodeConfig, EncodeError, EncodedSample, Encoder, EncoderInfo, OutputFrame, Rational,
@@ -17,16 +20,18 @@ pub(crate) struct WebEncoder {
     ten_bit_input: bool,
     frame_rate: Rational,
     decoded: i64,
+    eight_bit_frames: Arc<AtomicBool>,
 }
 
 impl WebEncoder {
-    pub fn new(bridge: JsEncoder) -> Self {
+    pub fn new(bridge: JsEncoder, eight_bit_frames: Arc<AtomicBool>) -> Self {
         Self {
             bridge,
             codec: VideoCodec::Hevc,
             ten_bit_input: false,
             frame_rate: Rational::integer(1),
             decoded: 0,
+            eight_bit_frames,
         }
     }
 
@@ -81,6 +86,8 @@ impl Encoder for WebEncoder {
         } else {
             VideoCodec::Hevc
         };
+        let narrowed = config.ten_bit && chosen != "hevc10";
+        self.eight_bit_frames.store(narrowed, Ordering::Release);
         Ok(EncoderInfo {
             hardware: false,
             codec: self.codec,

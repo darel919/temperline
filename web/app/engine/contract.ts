@@ -69,6 +69,12 @@ export interface ConversionReport {
   repairedDamage: boolean
 }
 
+export interface ProxyChunk {
+  data: Uint8Array
+  seconds: number
+  keyframe: boolean
+}
+
 export type JobCommand = 'pause' | 'resume' | 'cancel'
 
 export type WorkerRequest =
@@ -85,17 +91,21 @@ export type WorkerRequest =
       recordedAt: number | null
       jobId: string | null
     }
+  | { type: 'proxy'; id: string; file: File; clip: ClipSettings; output: OutputSettings }
+  | { type: 'stopProxy'; id: string }
   | { type: 'release'; id: string; file: File }
   | { type: JobCommand; id: string }
 
 export type EngineMessage =
-  | Extract<WorkerRequest, { type: 'probe' | 'preview' | 'release' }>
+  | Extract<WorkerRequest, { type: 'probe' | 'preview' | 'proxy' | 'stopProxy' | 'release' }>
   | (Extract<WorkerRequest, { type: 'convert' }> & { signal: SharedArrayBuffer })
 
 export type WorkerEvent =
   | { type: 'probed'; id: string; facts: ClipFacts }
   | { type: 'previewed'; id: string; before: ImageBitmap; after: ImageBitmap; reduced: boolean }
   | { type: 'progress'; id: string; progress: Progress }
+  | { type: 'proxyChunks'; id: string; width: number; height: number; chunks: ProxyChunk[] }
+  | { type: 'proxyEnded'; id: string; complete: boolean }
   | { type: 'done'; id: string; file: string; report: ConversionReport }
   | { type: 'cancelled'; id: string }
   | { type: 'failed'; id: string; message: string }

@@ -4,6 +4,7 @@ use temperline_model::Rational;
 
 use super::audio::AudioState;
 use super::bytes::Bytes;
+use super::date::iso8601;
 use super::entries;
 use super::table::{SampleTable, Sizes};
 use super::video::{VideoState, timescale};
@@ -63,7 +64,7 @@ fn video_track(video: &VideoState) -> Track<'_> {
     }
 }
 
-fn audio_track(audio: &AudioState, movie: u32) -> Track<'_> {
+fn audio_track(audio: &AudioState, movie: u32, end: Option<Rational>) -> Track<'_> {
     let rate = audio.info.sample_rate;
     let in_movie = |time: Rational| {
         let scaled = i128::from(time.numerator()) * i128::from(movie);
@@ -83,7 +84,11 @@ fn audio_track(audio: &AudioState, movie: u32) -> Track<'_> {
         size: (0, 0),
         edit: Edit {
             delay: positive(start),
-            length: positive(total.saturating_sub(skipped)),
+            length: positive(end.map_or(total.saturating_sub(skipped), |end| {
+                total
+                    .saturating_sub(skipped)
+                    .min(in_movie(end) - start.max(0))
+            })),
             media_time: rescale(skipped, movie, rate),
         },
         entry: audio.entry.clone(),
@@ -95,6 +100,7 @@ fn audio_track(audio: &AudioState, movie: u32) -> Track<'_> {
 pub(crate) fn movie(
     video: &VideoState,
     audio: Option<&AudioState>,
+    audio_end: Option<Rational>,
     recorded: Option<i64>,
 ) -> Vec<u8> {
     let scale = timescale(video.track.pal);
@@ -102,7 +108,7 @@ pub(crate) fn movie(
     tracks.extend(
         audio
             .filter(|audio| audio.table.sizes.count() > 0)
-            .map(|audio| audio_track(audio, scale)),
+            .map(|audio| audio_track(audio, scale, audio_end)),
     );
     let duration = tracks
         .iter()
@@ -121,6 +127,13 @@ pub(crate) fn movie(
         tracks
             .iter()
             .for_each(|track| write_track(moov, track, created));
+        if let Some(date) = recorded.and_then(iso8601) {
+            moov.boxed(b"udta", |data| {
+                data.boxed(b"date", |text| {
+                    text.put(date.as_bytes());
+                });
+            });
+        }
     });
     output.0
 }

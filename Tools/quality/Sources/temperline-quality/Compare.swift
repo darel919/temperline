@@ -3,10 +3,8 @@
 import CoreImage
 import CoreVideo
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
 import TemperlineMedia
-import TemperlineMPEG
+import TemperlineRust
 
 struct OutputSample {
     var luma: Plane
@@ -21,7 +19,7 @@ struct Noise {
 }
 
 private struct Clip {
-    var file: MediaFile
+    var recording: RustRecording
     var analysis: ClipAnalysis
     var time: Double
 }
@@ -35,8 +33,9 @@ enum Compare {
         print("clip | colour flicker off > on | colour grain off > on | sharpness off > on")
         for source in sources {
             let analysis = try await ClipAnalyzer.analyse(source)
-            let file = try MediaFile(url: source)
-            let clip = Clip(file: file, analysis: analysis, time: analysis.info.duration.seconds / 2)
+            let clip = Clip(
+                recording: try RustRecording(urls: [source]), analysis: analysis,
+                time: analysis.info.duration.seconds / 2)
             let name = source.deletingPathExtension().lastPathComponent
             let off = try render(clip, clean: false, picture: folder.appending(path: "\(name)-off.png"))
             let on = try render(clip, clean: true, picture: folder.appending(path: "\(name)-on.png"))
@@ -49,30 +48,37 @@ enum Compare {
     }
 
     private static func render(_ clip: Clip, clean: Bool, picture: URL) throws -> [OutputSample] {
-        let info = clip.analysis.info
-        let engine = try VideoEngine(
-            context: MetalContext(),
-            configuration: EngineConfiguration(
-                source: info.raster, output: OutputSizing.size(raster: info.raster, shape: info.shape, setting: .hd720),
-                scan: info.scan, tenBit: false, detail: .natural, remaster: clean))
-        let tables = ColourTableSource(plan: clip.analysis.colour, manual: ClipSettings.default.manualAdjustment)
-        engine.setColour { tables.table(at: $0) }
-        var reader = clip.file.video(from: Rational(Int64(max(clip.time - lead, 0) * 90_000), 90_000))
-        let framePeriod = Rational(info.frameRate.denominator, info.frameRate.numerator)
-        var rendered: [RenderedFrame] = []
+        let player = try RustPlayer(clip.recording)
+        var settings = RustClipSettings()
+        settings.remaster = clean
+        _ = try player.configure(
+            analysis: clip.analysis.engine, clip: settings,
+            output: RustOutputSettings(size: .hd720, detail: .natural), fullQuality: true)
+        try player.start(at: RustTime(numerator: Int64(max(clip.time - lead, 0) * 90_000), denominator: 90_000))
         var samples: [OutputSample] = []
-        while let frame = try reader.next(), frame.presentationTime.seconds < clip.time + span + lead {
-            rendered += try engine.process(frame, framePeriod: framePeriod)
+        var more = true
+        var passed = false
+        while more, !passed {
+            more = try player.step()
+            for (index, frame) in try player.frames(.after).enumerated() {
+                let time = Double(frame.time.numerator) / Double(frame.time.denominator)
+                passed = time >= clip.time + span
+                guard time >= clip.time, !passed else { continue }
+                let buffer = try copy(player, index, width: frame.width, height: frame.height)
+                if samples.isEmpty { try write(buffer, to: picture) }
+                samples.append(sample(buffer))
+            }
         }
-        rendered += try engine.finish()
-        let shown = rendered.filter { $0.presentationTime.seconds >= clip.time }
-            .prefix { $0.presentationTime.seconds < clip.time + span }
-        for frame in shown {
-            try frame.wait()
-            samples.append(sample(frame.pixelBuffer))
-        }
-        if let first = shown.first { try write(first.pixelBuffer, to: picture) }
+        try player.stop()
         return samples
+    }
+
+    private static func copy(_ player: RustPlayer, _ index: Int, width: Int, height: Int) throws -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &buffer)
+        guard let buffer else { throw ToolError.noPictureBuffer }
+        try player.copyFrame(.after, index, into: buffer)
+        return buffer
     }
 
     private static func write(_ buffer: CVPixelBuffer, to url: URL) throws {

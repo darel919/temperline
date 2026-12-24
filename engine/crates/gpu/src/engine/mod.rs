@@ -8,6 +8,7 @@ mod planes;
 mod refine;
 mod renderer;
 mod scene;
+mod tracking;
 mod window;
 
 use std::collections::VecDeque;
@@ -18,7 +19,6 @@ use temperline_model::{OutputFrame, Plane, Raster, Rational, ScanType, VideoFram
 
 use cleanup::ColourCleanup;
 use detail::DetailRecovery;
-use motion::MotionWorkspace;
 use planes::PlaneSet;
 use renderer::{OutputRenderer, Queued};
 use scene::SceneCutGate;
@@ -50,7 +50,6 @@ pub struct VideoEngine<B: FilterBackend> {
     backend: B,
     configuration: EngineConfiguration,
     renderer: OutputRenderer<B::Image>,
-    motion: MotionWorkspace<B::Image>,
     output: PlaneSet<B::Image>,
     upload: PlaneSet<B::Image>,
     cleanup: Option<ColourCleanup<B::Image>>,
@@ -91,7 +90,6 @@ impl<B: FilterBackend> VideoEngine<B> {
             .transpose()?;
         Ok(Self {
             renderer: OutputRenderer::new(&mut backend, configuration)?,
-            motion: MotionWorkspace::new(&mut backend, width, height)?,
             output: PlaneSet::new(&mut backend, width, height)?,
             upload: PlaneSet::new(&mut backend, width, height)?,
             cleanup,
@@ -328,9 +326,9 @@ impl<B: FilterBackend> VideoEngine<B> {
                 &self.upload,
                 calm,
                 parity,
-                &mut field.guess.set,
+                &mut field.guess,
             );
-            field.guess.build_pyramid(&mut self.backend);
+            tracking::track(&mut self.window, &mut field, &frame.luma);
             self.window.append(field);
         }
         Ok(())

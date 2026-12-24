@@ -4,7 +4,6 @@ mod support;
 
 use std::ffi::OsStr;
 use std::path::Path;
-use std::process::Command;
 
 use temperline_model::VideoFrame;
 
@@ -76,20 +75,6 @@ fn compare(actual: &[u8], expected: &[u8]) -> Difference {
     }
 }
 
-fn swift(scratch: &Scratch, path: &Path) -> Option<Vec<u8>> {
-    let Ok(tool) = std::env::var("TEMPERLINE_SWIFT_DUMP") else {
-        eprintln!("SKIPPED Swift comparison: TEMPERLINE_SWIFT_DUMP is not set");
-        return None;
-    };
-    let raw = scratch.0.join("swift.yuv");
-    let status = Command::new(tool).arg(path).arg(&raw).status();
-    assert!(
-        status.is_ok_and(|status| status.success()),
-        "Swift dump failed"
-    );
-    Some(std::fs::read(raw).unwrap_or_default())
-}
-
 fn check(scratch: &Scratch, name: &str, path: &Path, elementary: Option<&Path>) {
     let data = std::fs::read(path).unwrap_or_default();
     let (frames, error) = clips::serial(data.clone());
@@ -107,14 +92,6 @@ fn check(scratch: &Scratch, name: &str, path: &Path, elementary: Option<&Path>) 
         against_ffmpeg.largest
     );
     assert!(against_ffmpeg.psnr >= 50.0, "{name}");
-    if let Some(swift) = swift(scratch, path) {
-        let against_swift = compare(&decoded, &swift);
-        println!(
-            "{name}: Swift PSNR {:.2} max {}",
-            against_swift.psnr, against_swift.largest
-        );
-        assert!(against_swift.psnr >= 50.0, "{name}");
-    }
     let (threaded, error) = clips::parallel(data, 4);
     assert_eq!(error, None, "{name}");
     assert!(threaded == frames, "{name}: parallel output differs");
@@ -203,10 +180,6 @@ fn intra_pictures_stay_within_one_level() {
     ];
     let path = clips::encode(&scratch, &PAL, 2, true, &encoder);
     check(&scratch, "intra", &path, None);
-    if let Some(swift) = swift(&scratch, &path) {
-        let decoded = planes(&clips::serial(std::fs::read(&path).unwrap()).0);
-        assert!(compare(&decoded, &swift).largest <= 1);
-    }
 }
 
 #[test]
@@ -234,5 +207,56 @@ fn dropping_a_parallel_reader_early_does_not_hang() {
         for _ in 0..taken {
             assert!(reader.next_frame().unwrap().is_some());
         }
+    }
+}
+
+#[test]
+fn conformance_samples_match_the_reference_decoder() {
+    let Some(samples) = std::env::var_os("TEMPERLINE_SAMPLES") else {
+        eprintln!("SKIPPED conformance samples: TEMPERLINE_SAMPLES is not set");
+        return;
+    };
+    for name in ["field.mpg", "ct3.mpg"] {
+        let path = Path::new(&samples).join(name);
+        let scratch = Scratch::new();
+        let raw = scratch.0.join("reference.yuv");
+        let mut arguments = ["-flags", "unaligned", "-idct", "auto", "-i"]
+            .map(OsStr::new)
+            .to_vec();
+        arguments.push(path.as_os_str());
+        let options = [
+            "-pix_fmt",
+            "yuv420p",
+            "-fps_mode",
+            "passthrough",
+            "-f",
+            "rawvideo",
+        ];
+        arguments.extend(options.map(OsStr::new));
+        arguments.push(raw.as_os_str());
+        clips::ffmpeg(&arguments);
+        let expected = std::fs::read(raw).unwrap();
+        let (frames, _) = clips::serial(std::fs::read(path).unwrap());
+        let first = &frames.first().expect("no frames").luma;
+        let size = first.width * first.height * 3 / 2;
+        let count = expected.len() / size;
+        let intact: Vec<_> = frames
+            .iter()
+            .zip(expected.chunks_exact(size))
+            .filter(|(frame, _)| !frame.is_damaged)
+            .collect();
+        let worst = intact
+            .iter()
+            .map(|(frame, reference)| {
+                compare(&planes(std::slice::from_ref(*frame)), reference).psnr
+            })
+            .fold(99.0, f64::min);
+        println!(
+            "{name}: decoded {} of {count}, worst PSNR {worst:.2}",
+            frames.len()
+        );
+        assert!(frames.len() + 2 >= count, "{name}");
+        assert!(intact.len() + 1 >= count, "{name}");
+        assert!(worst >= 40.0, "{name}");
     }
 }

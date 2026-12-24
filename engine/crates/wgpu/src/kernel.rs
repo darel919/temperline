@@ -13,11 +13,8 @@ macro_rules! shader {
 pub(crate) enum Kernel {
     GuessLuma,
     GuessChroma,
-    SmoothVertical,
-    Downsample,
-    Search,
-    Fuse,
-    CombCheck,
+    Cells,
+    CellChroma,
     Calm,
     Accumulate,
     Begin,
@@ -45,11 +42,8 @@ impl Kernel {
         let (text, entry, inputs) = match self {
             Self::GuessLuma => (shader!("deinterlace"), "guess_luma", 1),
             Self::GuessChroma => (shader!("deinterlace"), "guess_chroma", 1),
-            Self::SmoothVertical => (shader!("deinterlace"), "smooth_vertical", 1),
-            Self::Downsample => (shader!("deinterlace"), "downsample", 1),
-            Self::Search => (shader!("search"), "search", 9),
-            Self::Fuse => (shader!("fusion"), "fuse", 13),
-            Self::CombCheck => (shader!("comb"), "comb_check", 2),
+            Self::Cells => (shader!("host"), "cells", 13),
+            Self::CellChroma => (shader!("host"), "chroma", 13),
             Self::Calm => (shader!("calm"), "calm", 3),
             Self::Accumulate => (shader!("steady"), "accumulate", 8),
             Self::Begin => (shader!("accumulator"), "begin", 2),
@@ -73,14 +67,11 @@ impl Kernel {
     }
 
     #[cfg(test)]
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 18] = [
         Self::GuessLuma,
         Self::GuessChroma,
-        Self::SmoothVertical,
-        Self::Downsample,
-        Self::Search,
-        Self::Fuse,
-        Self::CombCheck,
+        Self::Cells,
+        Self::CellChroma,
         Self::Calm,
         Self::Accumulate,
         Self::Begin,

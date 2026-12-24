@@ -2,12 +2,12 @@
 
 import { reactive, ref, type Ref } from 'vue'
 
-export type ToastTone = 'info' | 'warning' | 'error'
+export type NoticeTone = 'info' | 'warning' | 'error'
 
-export interface Toast {
+export interface Notice {
   id: number
   message: string
-  tone: ToastTone
+  tone: NoticeTone
 }
 
 export interface BlockingNotice {
@@ -15,29 +15,27 @@ export interface BlockingNotice {
   body: string[]
 }
 
-const TOAST_LIFETIME_MS = 6000
-const MAX_TOASTS = 4
+const MAX_NOTICES = 20
 
-const toasts = reactive<Toast[]>([])
+const notices = reactive<Notice[]>([])
 const blocking: Ref<BlockingNotice | null> = ref(null)
-let nextToastId = 1
+let nextNoticeId = 1
 
-export function useToasts(): Toast[] {
-  return toasts
+export function useNotices(): Notice[] {
+  return notices
 }
 
-export function dismissToast(id: number): void {
-  const index = toasts.findIndex((toast) => toast.id === id)
-  if (index >= 0) toasts.splice(index, 1)
+export function dismissNotice(id: number): void {
+  const index = notices.findIndex((notice) => notice.id === id)
+  if (index >= 0) notices.splice(index, 1)
 }
 
-export function notify(message: string, tone: ToastTone = 'info'): void {
-  if (toasts.some((toast) => toast.message === message)) return
-  const id = nextToastId
-  nextToastId += 1
-  toasts.push({ id, message, tone })
-  if (toasts.length > MAX_TOASTS) toasts.shift()
-  setTimeout(() => dismissToast(id), TOAST_LIFETIME_MS)
+export function notify(message: string, tone: NoticeTone = 'info'): void {
+  const repeated = notices.find((notice) => notice.message === message)
+  if (repeated) dismissNotice(repeated.id)
+  notices.unshift({ id: nextNoticeId, message, tone })
+  nextNoticeId += 1
+  if (notices.length > MAX_NOTICES) notices.pop()
 }
 
 export function useBlockingNotice(): Ref<BlockingNotice | null> {

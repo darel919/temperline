@@ -2,7 +2,6 @@
 
 import Foundation
 import TemperlineMedia
-import TemperlineMPEG
 
 struct TemperlineAlert: Identifiable {
     enum Kind {
@@ -20,6 +19,8 @@ enum TemperlineErrors {
     static let notStandardDefinition = String(localized: "Temperline only handles standard-definition video.")
     static let unreadable = String(
         localized: "This file can't be read. It may be damaged or in an unsupported format.")
+    static let readFailed = String(
+        localized: "This file couldn't be read. Check that its drive or card is still connected.")
     static let copyProtected = String(localized: "This file is copy-protected.")
     static let sourceUnavailable = String(localized: "The original file is no longer available.")
     static let generic = String(localized: "Something went wrong. Try again.")
@@ -29,6 +30,7 @@ enum TemperlineErrors {
             switch media {
             case .notStandardDefinition: return notStandardDefinition
             case .unreadable: return unreadable
+            case .readFailed: return readFailed
             case .copyProtected: return copyProtected
             }
         }

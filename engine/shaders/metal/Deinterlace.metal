@@ -85,26 +85,3 @@ kernel void spatialGuessChroma(
     float value = (9.0 * (upper + lower) - upper3 - lower3) / 16.0;
     guess.write(float4(clamp(value, min(upper, lower), max(upper, lower))), id);
 }
-
-kernel void smoothVertical(
-    texture2d<float, access::read> source [[texture(0)]],
-    texture2d<float, access::write> target [[texture(1)]],
-    uint2 id [[thread_position_in_grid]])
-{
-    int x = id.x;
-    int y = id.y;
-    float centre = fetch(source, x, y) * 2.0;
-    float value = (centre + fetch(source, x, y - 1) + fetch(source, x, y + 1)) * 0.25;
-    target.write(float4(value), id);
-}
-
-kernel void downsample(
-    texture2d<float, access::read> source [[texture(0)]],
-    texture2d<float, access::write> target [[texture(1)]],
-    uint2 id [[thread_position_in_grid]])
-{
-    int x = id.x * 2;
-    int y = id.y * 2;
-    float sum = fetch(source, x, y) + fetch(source, x + 1, y) + fetch(source, x, y + 1) + fetch(source, x + 1, y + 1);
-    target.write(float4(sum * 0.25), id);
-}

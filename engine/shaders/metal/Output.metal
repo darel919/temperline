@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <metal_stdlib>
+#include "Spline.h"
 using namespace metal;
 
 constexpr sampler bilinear(coord::pixel, address::clamp_to_edge, filter::linear);
@@ -45,43 +46,6 @@ kernel void applyColour(
     chromaOut.write(float4(graded.y, graded.z, 0, 0), id);
 }
 
-struct ScaleParameters {
-    float scale;
-    float offset;
-    int vertical;
-};
-
-static inline float spline64(float x) {
-    x = fabs(x);
-    if (x < 1.0) { return ((49.0 / 41.0 * x - 6387.0 / 2911.0) * x - 3.0 / 2911.0) * x + 1.0; }
-    if (x < 2.0) { x -= 1.0; return ((-24.0 / 41.0 * x + 4032.0 / 2911.0) * x - 2328.0 / 2911.0) * x; }
-    if (x < 3.0) { x -= 2.0; return ((6.0 / 41.0 * x - 1008.0 / 2911.0) * x + 582.0 / 2911.0) * x; }
-    if (x < 4.0) { x -= 3.0; return ((-1.0 / 41.0 * x + 168.0 / 2911.0) * x - 97.0 / 2911.0) * x; }
-    return 0.0;
-}
-
-kernel void resample(
-    texture2d<float, access::read> source [[texture(0)]],
-    texture2d<float, access::write> target [[texture(1)]],
-    constant ScaleParameters &parameters [[buffer(0)]],
-    uint2 id [[thread_position_in_grid]])
-{
-    int2 limit = int2(source.get_width() - 1, source.get_height() - 1);
-    bool vertical = parameters.vertical != 0;
-    float centre = (float(vertical ? id.y : id.x) + 0.5) * parameters.scale + parameters.offset - 0.5;
-    int start = int(floor(centre)) - 3;
-    float4 sum = float4(0);
-    float total = 0;
-    for (int tap = 0; tap < 8; tap++) {
-        int sample = start + tap;
-        float weight = spline64(float(sample) - centre);
-        int2 position = vertical ? int2(id.x, sample) : int2(sample, id.y);
-        sum += weight * source.read(uint2(clamp(position, int2(0), limit)));
-        total += weight;
-    }
-    target.write(sum / total, id);
-}
-
 struct WarpParameters {
     float2 columnX;
     float2 columnY;
@@ -114,43 +78,58 @@ kernel void warp(
     target.write(sum / total, id);
 }
 
+constexpr sampler sharpenSampler(coord::pixel, address::clamp_to_edge, filter::linear);
+
 struct SharpenParameters {
     float strength;
     float noise;
 };
 
-static inline float soft(float value, float threshold) {
-    return sign(value) * max(fabs(value) - threshold, 0.0);
+static inline half soft(half value, half threshold) {
+    return sign(value) * max(abs(value) - threshold, 0.0h);
+}
+
+static inline half3 threeAcross(texture2d<half, access::sample> source, float2 centre) {
+    return half3(
+        source.sample(sharpenSampler, centre + float2(-1, 0)).r,
+        source.sample(sharpenSampler, centre).r,
+        source.sample(sharpenSampler, centre + float2(1, 0)).r);
+}
+
+static inline half binomialBlur(texture2d<half, access::sample> source, float2 at, half centre) {
+    const float outer = 1.2;
+    half corners = source.sample(sharpenSampler, at + float2(-outer, -outer)).r
+        + source.sample(sharpenSampler, at + float2(outer, -outer)).r
+        + source.sample(sharpenSampler, at + float2(-outer, outer)).r
+        + source.sample(sharpenSampler, at + float2(outer, outer)).r;
+    half sides = source.sample(sharpenSampler, at + float2(-outer, 0)).r
+        + source.sample(sharpenSampler, at + float2(outer, 0)).r
+        + source.sample(sharpenSampler, at + float2(0, -outer)).r
+        + source.sample(sharpenSampler, at + float2(0, outer)).r;
+    return (corners * 25.0h + sides * 30.0h + centre * 36.0h) / 256.0h;
 }
 
 kernel void sharpen(
-    texture2d<float, access::read> source [[texture(0)]],
-    texture2d<float, access::write> target [[texture(1)]],
+    texture2d<half, access::sample> source [[texture(0)]],
+    texture2d<half, access::write> target [[texture(1)]],
     constant SharpenParameters &parameters [[buffer(0)]],
     uint2 id [[thread_position_in_grid]])
 {
-    int2 limit = int2(source.get_width() - 1, source.get_height() - 1);
-    float centre = source.read(id).r;
-    float low = centre;
-    float high = centre;
-    float near = 0;
-    float wide = 0;
-    for (int dy = -2; dy <= 2; dy++) {
-        for (int dx = -2; dx <= 2; dx++) {
-            float value = source.read(uint2(clamp(int2(id) + int2(dx, dy), int2(0), limit))).r;
-            const float binomial[5] = { 1, 4, 6, 4, 1 };
-            wide += value * binomial[dx + 2] * binomial[dy + 2] / 256.0;
-            if (abs(dx) <= 1 && abs(dy) <= 1) {
-                near += value * float((2 - abs(dx)) * (2 - abs(dy))) / 16.0;
-                low = min(low, value);
-                high = max(high, value);
-            }
-        }
-    }
-    float detail = soft(centre - near, parameters.noise) * 0.7 + soft(near - wide, parameters.noise) * 0.5;
-    float shade = smoothstep(0.08, 0.25, centre);
-    float result = centre + detail * parameters.strength * (0.35 + 0.65 * shade);
-    target.write(float4(clamp(result, low - 0.006, high + 0.006)), id);
+    float2 at = float2(id) + 0.5;
+    half3 above = threeAcross(source, at - float2(0, 1));
+    half3 line = threeAcross(source, at);
+    half3 below = threeAcross(source, at + float2(0, 1));
+    half centre = line.y;
+    half3 columns = above + 2.0h * line + below;
+    half near = (columns.x + 2.0h * columns.y + columns.z) / 16.0h;
+    half wide = binomialBlur(source, at, centre);
+    half3 low = min3(above, line, below);
+    half3 high = max3(above, line, below);
+    half noise = half(parameters.noise);
+    half detail = soft(centre - near, noise) * 0.7h + soft(near - wide, noise) * 0.5h;
+    half shade = smoothstep(0.08h, 0.25h, centre);
+    half result = centre + detail * half(parameters.strength) * (0.35h + 0.65h * shade);
+    target.write(half4(clamp(result, min3(low.x, low.y, low.z) - 0.006h, max3(high.x, high.y, high.z) + 0.006h)), id);
 }
 
 struct StoreParameters {

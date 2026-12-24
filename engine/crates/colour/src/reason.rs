@@ -20,6 +20,10 @@ impl ShotReason {
     pub const SAME_EVENT_MATCHED: Self = Self(1 << 13);
     pub const NO_CAST_FOUND: Self = Self(1 << 14);
 
+    pub const fn from_bits(bits: u32) -> Self {
+        Self(bits)
+    }
+
     pub const fn bits(self) -> u32 {
         self.0
     }

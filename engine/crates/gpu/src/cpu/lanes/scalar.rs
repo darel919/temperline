@@ -111,10 +111,6 @@ impl F4 {
         Self([low[0], low[1], high[0], high[1]])
     }
 
-    pub fn deinterleave(values: &[f32; 16]) -> [Self; 4] {
-        std::array::from_fn(|i| Self(std::array::from_fn(|j| values[j * 4 + i])))
-    }
-
     pub fn neighbours(self, length: usize) -> [[usize; 4]; 2] {
         let index = self.0.map(|value| value.floor() as isize);
         [

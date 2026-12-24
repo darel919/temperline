@@ -24,6 +24,11 @@ function closePanel(): void {
   workspace.deviceOpen.value = false
 }
 
+function showNetworkLog(): void {
+  closePanel()
+  workspace.networkOpen.value = true
+}
+
 function showWarningAgain(): void {
   workspace.cpuGate.clearAcknowledgement()
 }
@@ -33,7 +38,7 @@ function showWarningAgain(): void {
   <AppDialog :open="workspace.deviceOpen.value" title="Device" @close="closePanel">
     <p v-if="!report" class="muted">Checking this device…</p>
     <template v-else>
-      <section class="section">
+      <section class="dialog-section">
         <h3>Path</h3>
         <dl class="facts">
           <dt>Tier</dt>
@@ -51,7 +56,7 @@ function showWarningAgain(): void {
         </details>
       </section>
 
-      <section class="section">
+      <section class="dialog-section">
         <h3>Support checks</h3>
         <dl class="facts">
           <dt>WebGPU adapter</dt>
@@ -70,7 +75,7 @@ function showWarningAgain(): void {
         </p>
       </section>
 
-      <section class="section">
+      <section class="dialog-section">
         <h3>Processor and memory</h3>
         <dl class="facts">
           <dt>Cores</dt>
@@ -80,19 +85,26 @@ function showWarningAgain(): void {
         </dl>
       </section>
 
-      <section class="section">
+      <section class="dialog-section">
         <h3>Encoders</h3>
         <EncoderTable :encoders="report.encoders" />
       </section>
 
       <BenchmarkSection />
 
-      <section class="section">
+      <section class="dialog-section">
+        <h3>Network</h3>
+        <div>
+          <button type="button" class="btn" aria-haspopup="dialog" @click="showNetworkLog">Show the network log</button>
+        </div>
+      </section>
+
+      <section class="dialog-section">
         <h3>Output folder</h3>
         <FolderPicker />
       </section>
 
-      <section v-if="workspace.cpuGate.acknowledged.value" class="section">
+      <section v-if="workspace.cpuGate.acknowledged.value" class="dialog-section">
         <h3>CPU-only warning</h3>
         <p class="muted">You chose not to see the CPU-only warning on this device.</p>
         <div>
@@ -101,41 +113,13 @@ function showWarningAgain(): void {
       </section>
     </template>
 
-    <div class="actions">
+    <div class="dialog-actions">
       <button type="button" class="btn btn--primary" data-autofocus @click="closePanel">Close</button>
     </div>
   </AppDialog>
 </template>
 
 <style scoped>
-.section {
-  display: grid;
-  gap: 0.6rem;
-  padding-top: 0.25rem;
-  border-top: 1px solid var(--border);
-}
-
-.section h3 {
-  font-size: 0.95rem;
-  font-weight: 650;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.35rem 1rem;
-  margin: 0;
-}
-
-.facts dt {
-  color: var(--text-muted);
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .user-agent {
   margin-top: 0.4rem;
   font-size: 0.8rem;
@@ -143,12 +127,7 @@ function showWarningAgain(): void {
 }
 
 .notice-line {
-  color: var(--warning);
+  color: var(--accent);
   font-weight: 600;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

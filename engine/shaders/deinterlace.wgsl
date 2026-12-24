@@ -86,21 +86,3 @@ fn guess_chroma(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
     let value = (9.0 * (upper + lower) - far) / 16.0;
     return truncated(vec4<f32>(min(max(value, min(upper, lower)), max(upper, lower))));
 }
-
-@fragment
-fn smooth_vertical(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let at = vec2<i32>(position.xy);
-    let above = load(source, at - vec2<i32>(0, 1)).r;
-    let below = load(source, at + vec2<i32>(0, 1)).r;
-    return truncated(vec4<f32>((load(source, at).r * 2.0 + above + below) * 0.25));
-}
-
-@fragment
-fn downsample(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let at = vec2<i32>(position.xy) * 2;
-    let sum = load(source, at).r
-        + load(source, at + vec2<i32>(1, 0)).r
-        + load(source, at + vec2<i32>(0, 1)).r
-        + load(source, at + vec2<i32>(1, 1)).r;
-    return truncated(vec4<f32>(sum * 0.25));
-}

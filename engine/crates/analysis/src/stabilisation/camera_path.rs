@@ -50,6 +50,19 @@ impl CameraPath {
         }
     }
 
+    pub fn restored(pixel_aspect: f32, samples: &[(f64, [f32; 4])]) -> Self {
+        let mut path = Self::new(pixel_aspect);
+        for &(time, [x, y, angle, support]) in samples {
+            path.times.push(time);
+            path.x.push(x);
+            path.y.push(y);
+            path.angle.push(angle);
+            path.support.push(support);
+            path.unmeasured.push(false);
+        }
+        path
+    }
+
     pub fn times(&self) -> &[f64] {
         &self.times
     }

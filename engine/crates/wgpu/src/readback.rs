@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::sync::atomic::Ordering;
+
 use temperline_gpu::{EngineError, StoredPlanes};
 use wgpu::TextureFormat;
 
@@ -12,6 +14,13 @@ use crate::wait::Signal;
 
 const POOLED: usize = 8;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Depth {
+    Eight,
+    Ten,
+    TenAsEight,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct PlaneLayout {
     offset: u64,
@@ -21,13 +30,13 @@ struct PlaneLayout {
 }
 
 impl PlaneLayout {
-    fn new(source: &WgpuImage, ten_bit: bool, offset: u64) -> Self {
+    fn new(source: &WgpuImage, wide: bool, offset: u64) -> Self {
         let channels = if source.format() == TextureFormat::R16Float {
             1
         } else {
             2
         };
-        let row_bytes = source.width * channels * if ten_bit { 2 } else { 1 };
+        let row_bytes = source.width * channels * if wide { 2 } else { 1 };
         let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
         Self {
             offset,
@@ -92,7 +101,7 @@ impl WgpuBackend {
         &mut self,
         index: usize,
         source: &WgpuImage,
-        ten_bit: bool,
+        depth: Depth,
         plane: PlaneLayout,
         buffer: &wgpu::Buffer,
     ) {
@@ -101,17 +110,16 @@ impl WgpuBackend {
             .take()
             .filter(|image| (image.width, image.height) == size);
         let packed = existing.unwrap_or_else(|| self.texture(size, TextureFormat::Rgba8Unorm));
-        let (scale, maximum) = if ten_bit {
-            (1020.0, 1023.0)
-        } else {
-            (255.0, 255.0)
+        let (scale, maximum) = match depth {
+            Depth::Eight => (255.0, 255.0),
+            Depth::Ten | Depth::TenAsEight => (1020.0, 1023.0),
         };
         let channels = if source.format() == TextureFormat::R16Float {
             1.0
         } else {
             2.0
         };
-        let values = parameters(&[[scale, maximum, channels, f32::from(u8::from(ten_bit))]]);
+        let values = parameters(&[[scale, maximum, channels, depth as u8 as f32]]);
         self.run(Kernel::Pack, &[source], &values, &[&packed]);
         self.recorder
             .encoder(&self.gpu.device)
@@ -137,11 +145,17 @@ impl WgpuBackend {
         ten_bit: bool,
     ) -> Result<WgpuPending, EngineError> {
         self.gpu.check()?;
-        let first = PlaneLayout::new(luma, ten_bit, 0);
-        let second = PlaneLayout::new(chroma, ten_bit, first.end());
+        let depth = match (ten_bit, self.eight_bit_output.load(Ordering::Acquire)) {
+            (false, _) => Depth::Eight,
+            (true, false) => Depth::Ten,
+            (true, true) => Depth::TenAsEight,
+        };
+        let wide = depth == Depth::Ten;
+        let first = PlaneLayout::new(luma, wide, 0);
+        let second = PlaneLayout::new(chroma, wide, first.end());
         let buffer = self.staging.buffer(&self.gpu.device, second.end());
-        self.pack(0, luma, ten_bit, first, &buffer);
-        self.pack(1, chroma, ten_bit, second, &buffer);
+        self.pack(0, luma, depth, first, &buffer);
+        self.pack(1, chroma, depth, second, &buffer);
         let submission = self.submit();
         let mapped = Signal::default();
         let finished = mapped.clone();

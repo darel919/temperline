@@ -5,6 +5,7 @@ import type { EngineMessage, WorkerEvent } from './contract'
 import { convertClip } from './jobs/convert'
 import { renderPreview } from './jobs/preview'
 import { probeFacts } from './jobs/probe'
+import { ProxyQueue } from './jobs/proxyQueue'
 import { releaseSession } from './jobs/sessions'
 import { JobSignal } from './jobSignal'
 import { loadEngine } from './loadEngine'
@@ -12,6 +13,7 @@ import { loadEngine } from './loadEngine'
 type ConvertMessage = Extract<EngineMessage, { type: 'convert' }>
 
 let lookups: Promise<void> = Promise.resolve()
+const proxies = new ProxyQueue(post, fail)
 
 function post(event: WorkerEvent, transfer: Transferable[] = []): void {
   self.postMessage(event, { transfer })
@@ -52,6 +54,7 @@ async function lookup(request: Extract<EngineMessage, { type: 'probe' | 'preview
   try {
     await loadEngine()
     if (request.type === 'release') {
+      await proxies.drained(request.file)
       releaseSession(request.file)
       return
     }
@@ -69,5 +72,7 @@ async function lookup(request: Extract<EngineMessage, { type: 'probe' | 'preview
 self.onmessage = (event: MessageEvent<EngineMessage>) => {
   const request = event.data
   if (request.type === 'convert') void convert(request)
+  else if (request.type === 'proxy') proxies.start(request)
+  else if (request.type === 'stopProxy') proxies.stop(request.id)
   else lookups = lookups.then(() => lookup(request))
 }

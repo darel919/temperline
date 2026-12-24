@@ -50,13 +50,17 @@ public struct RustConfiguration: Sendable {
     }
 }
 
-public struct RustTime: Sendable {
+public struct RustTime: Sendable, Equatable {
     public var numerator: Int64
     public var denominator: Int64
 
     public init(numerator: Int64, denominator: Int64) {
         self.numerator = numerator
         self.denominator = denominator
+    }
+
+    init(_ raw: TlTime) {
+        self.init(numerator: raw.numerator, denominator: raw.denominator)
     }
 
     var raw: TlTime { TlTime(numerator: numerator, denominator: denominator) }
@@ -190,19 +194,9 @@ public final class RustEngine {
     public var frameCount: Int { tl_engine_frame_count(handle) }
 
     public func copyFrame(_ index: Int, into buffer: CVPixelBuffer) throws -> RustTime {
-        guard CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else {
-            throw RustFailure(kind: .allocationFailed, message: "cannot lock the picture buffer")
+        try copyPlanes(into: buffer) { time, luma, lumaStride, chroma, chromaStride in
+            tl_engine_copy_frame(handle, index, time, luma, lumaStride, chroma, chromaStride)
         }
-        defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
-        var time = TlTime()
-        let status = tl_engine_copy_frame(
-            handle, index, &time,
-            CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self),
-            CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
-            CVPixelBufferGetBaseAddressOfPlane(buffer, 1)?.assumingMemoryBound(to: UInt8.self),
-            CVPixelBufferGetBytesPerRowOfPlane(buffer, 1))
-        try RustFailure.check(status)
-        return RustTime(numerator: time.numerator, denominator: time.denominator)
     }
 
     private func withInput(
@@ -225,4 +219,24 @@ public final class RustEngine {
         }
         try RustFailure.check(status)
     }
+}
+
+func copyPlanes(
+    into buffer: CVPixelBuffer,
+    _ copy: (UnsafeMutablePointer<TlTime>, UnsafeMutablePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>?, Int)
+        -> Int32
+) throws -> RustTime {
+    guard CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else {
+        throw RustFailure(kind: .allocationFailed, message: "cannot lock the picture buffer")
+    }
+    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+    var time = TlTime()
+    let status = copy(
+        &time,
+        CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self),
+        CVPixelBufferGetBytesPerRowOfPlane(buffer, 0),
+        CVPixelBufferGetBaseAddressOfPlane(buffer, 1)?.assumingMemoryBound(to: UInt8.self),
+        CVPixelBufferGetBytesPerRowOfPlane(buffer, 1))
+    try RustFailure.check(status)
+    return RustTime(numerator: time.numerator, denominator: time.denominator)
 }

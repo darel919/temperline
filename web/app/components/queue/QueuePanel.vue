@@ -1,48 +1,74 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, ref, useTemplateRef } from 'vue'
 import type { ClipItem } from '~/clips/clipItem'
+import AppIcon from '~/components/common/AppIcon.vue'
 import QueueItemRow from '~/components/queue/QueueItemRow.vue'
 import UnfinishedJobs from '~/components/queue/UnfinishedJobs.vue'
-import { ACCEPT_ATTRIBUTE } from '~/clips/acceptFile'
-import { useWorkspaceContext } from '~/workspace/context'
+import { dropIndex } from '~/components/queue/reorder'
 import { messageOf } from '~/feedback/messageOf'
 import { notify } from '~/feedback/notices'
+import { useClipIntake } from '~/intake/useClipIntake'
+import { useWorkspaceContext } from '~/workspace/context'
 
 const workspace = useWorkspaceContext()
 const queue = workspace.queue
-const fileInput = ref<HTMLInputElement | null>(null)
-const dragging = ref(false)
+const intake = useClipIntake()
+const list = useTemplateRef<HTMLOListElement>('list')
+const announcement = ref('')
+const drag = ref<{ id: string; pointer: number; target: number } | null>(null)
 
-async function addFiles(files: FileList | File[] | null | undefined): Promise<void> {
-  if (!files || files.length === 0) return
-  try {
-    await queue.addFiles(Array.from(files))
-  } catch (error) {
-    notify(`The clips couldn't be added. ${messageOf(error)}`, 'error')
-  }
+function rows(): HTMLElement[] {
+  return Array.from(list.value?.children ?? []) as HTMLElement[]
 }
 
-function onChoose(event: Event): void {
-  const input = event.target instanceof HTMLInputElement ? event.target : null
-  void addFiles(input?.files)
-  if (input) input.value = ''
+function indexOf(id: string): number {
+  return queue.clips.value.findIndex((clip) => clip.id === id)
 }
 
-function onDrop(event: DragEvent): void {
-  dragging.value = false
-  void addFiles(event.dataTransfer?.files)
+async function moveTo(id: string, target: number): Promise<void> {
+  const item = queue.clips.value[indexOf(id)]
+  if (!item) return
+  const last = queue.clips.value.length - 1
+  const wanted = Math.min(Math.max(target, 0), last)
+  if (wanted === indexOf(id)) return
+  const focused = document.activeElement
+  while (indexOf(id) !== wanted) queue.move(id, indexOf(id) < wanted ? 1 : -1)
+  announcement.value = `${item.file.name} moved to position ${wanted + 1} of ${last + 1}.`
+  await nextTick()
+  if (focused instanceof HTMLElement && focused.isConnected) focused.focus()
 }
 
-function onDragOver(event: DragEvent): void {
-  event.preventDefault()
-  dragging.value = true
+function startDrag(id: string, event: PointerEvent): void {
+  if (event.button !== 0 || drag.value) return
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  drag.value = { id, pointer: event.pointerId, target: indexOf(id) }
 }
 
-function onDragLeave(event: DragEvent): void {
-  const next = event.relatedTarget
-  if (next instanceof Node && (event.currentTarget as Node).contains(next)) return
-  dragging.value = false
+function moveDrag(event: PointerEvent): void {
+  const current = drag.value
+  if (!current || current.pointer !== event.pointerId) return
+  const midpoints = rows().map((row) => {
+    const box = row.getBoundingClientRect()
+    return box.top + box.height / 2
+  })
+  current.target = dropIndex(midpoints, event.clientY, indexOf(current.id))
+}
+
+function endDrag(event: PointerEvent): void {
+  const current = drag.value
+  if (!current || current.pointer !== event.pointerId) return
+  drag.value = null
+  if (event.type === 'pointerup') void moveTo(current.id, current.target)
+}
+
+function dropMarker(index: number): 'before' | 'after' | null {
+  const current = drag.value
+  if (!current) return null
+  const from = indexOf(current.id)
+  if (current.target === from) return null
+  if (index !== current.target) return null
+  return current.target < from ? 'before' : 'after'
 }
 
 async function removeItem(item: ClipItem): Promise<void> {
@@ -52,74 +78,54 @@ async function removeItem(item: ClipItem): Promise<void> {
     notify(`The clip couldn't be removed. ${messageOf(error)}`, 'error')
   }
 }
-
-function openPicker(): void {
-  fileInput.value?.click()
-}
 </script>
 
 <template>
-  <section
-    class="panel queue"
-    :class="{ 'queue--dragging': dragging }"
-    aria-labelledby="queue-heading"
-    @dragover="onDragOver"
-    @dragleave="onDragLeave"
-    @drop.prevent="onDrop"
-  >
-    <header class="panel__header">
+  <section class="queue" aria-labelledby="queue-heading">
+    <header class="queue__header">
       <h2 id="queue-heading">Clips</h2>
-      <button type="button" class="btn" @click="openPicker">Add clips</button>
-      <input
-        ref="fileInput"
-        class="sr-only"
-        type="file"
-        multiple
-        tabindex="-1"
-        aria-hidden="true"
-        :accept="ACCEPT_ATTRIBUTE"
-        @change="onChoose"
-      />
+      <button type="button" class="btn" @click="intake.choose"><AppIcon name="plus" /> Add clips</button>
     </header>
-    <div class="panel__body">
-      <UnfinishedJobs />
-      <p v-if="queue.clips.value.length === 0" class="empty muted">
-        Add .mpg, .mpeg, .vob, .mod or .m2p clips, or drop them here.
-      </p>
-      <ol v-else class="queue__list">
-        <QueueItemRow
-          v-for="(item, index) in queue.clips.value"
-          :key="item.id"
-          :item="item"
-          :selected="item.id === queue.selectedId.value"
-          :first="index === 0"
-          :last="index === queue.clips.value.length - 1"
-          @select="queue.selectedId.value = item.id"
-          @move="(offset) => queue.move(item.id, offset)"
-          @remove="removeItem(item)"
-        />
-      </ol>
-    </div>
+    <UnfinishedJobs />
+    <ol ref="list" class="queue__list" @pointermove="moveDrag" @pointerup="endDrag" @pointercancel="endDrag">
+      <QueueItemRow
+        v-for="(item, index) in queue.clips.value"
+        :key="item.id"
+        :item="item"
+        :selected="item.id === queue.selectedId.value"
+        :first="index === 0"
+        :last="index === queue.clips.value.length - 1"
+        :lifted="drag?.id === item.id"
+        :marker="dropMarker(index)"
+        @select="queue.selectedId.value = item.id"
+        @move="(offset) => moveTo(item.id, index + offset)"
+        @grab="(event) => startDrag(item.id, event)"
+        @retry="queue.retry(item.id)"
+        @remove="removeItem(item)"
+      />
+    </ol>
+    <p class="sr-only" role="status">{{ announcement }}</p>
   </section>
 </template>
 
 <style scoped>
 .queue {
-  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 0.75rem;
 }
 
-.queue--dragging {
-  outline: 3px dashed var(--accent);
-  outline-offset: -6px;
-}
-
-.empty {
-  padding: 1rem 0.25rem;
+.queue__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 0.25rem;
 }
 
 .queue__list {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;

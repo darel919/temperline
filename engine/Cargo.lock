@@ -795,9 +795,11 @@ dependencies = [
  "temperline-analysis",
  "temperline-colour",
  "temperline-core",
+ "temperline-encode",
  "temperline-gpu",
  "temperline-metal",
  "temperline-model",
+ "temperline-mp4",
  "temperline-mpeg",
 ]
 

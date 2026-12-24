@@ -93,6 +93,13 @@ useHead({ title: 'Help · Temperline Web' })
 .help section {
   display: grid;
   gap: 0.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.help h1 {
+  font-size: 2rem;
+  font-weight: 800;
 }
 
 .help p {

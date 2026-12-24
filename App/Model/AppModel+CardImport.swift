@@ -3,7 +3,6 @@
 import AppKit
 import Foundation
 import TemperlineMedia
-import TemperlineMPEG
 
 extension AppModel {
     func startCardWatching() {
@@ -39,8 +38,8 @@ extension AppModel {
 
     func cardDetector(scope: CardDetectionScope? = nil) -> CardDetector {
         CardDetector(scope: scope ?? cardDetectionScope) { url in
-            guard let file = try? MediaFile(url: url) else { return false }
-            return Raster.supported.contains(file.info.raster)
+            guard let info = try? ClipInfo.read(url) else { return false }
+            return Raster.supported.contains(info.raster)
         }
     }
 
@@ -93,6 +92,7 @@ extension AppModel {
         let path = url.standardizedFileURL.path
         if let card = activeCard, card.volumeURL.standardizedFileURL.path == path {
             cardMissing = true
+            pauseReadFailures(on: card.volumeURL)
             if cardCopyTask != nil || cardCopySuspended {
                 cardBanner = .cardMissing(cardName: card.identity.name)
             }

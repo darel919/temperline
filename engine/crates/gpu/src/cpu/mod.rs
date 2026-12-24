@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 mod calm;
+mod cell_fusion;
+mod chroma_fusion;
 mod colour;
 mod deinterlace;
 mod detail;
 mod detail_correct;
 mod detail_residual;
-mod fusion;
 #[cfg(test)]
 mod golden;
 mod image;
 mod lanes;
 mod motion_at;
 mod output;
+mod pointwise;
 mod pool;
 mod resample;
 mod sample;
-mod search;
 mod spline;
 mod steady;
-mod stillness;
 mod threads;
 mod warp;
 
@@ -31,9 +31,8 @@ use temperline_model::Plane;
 pub use image::CpuImage;
 
 use crate::{
-    Channels, DetailObservation, EngineError, FilterBackend, FusionParameters, FusionReference,
-    PlaneKind, ResidualParameters, ScaleParameters, SearchParameters, SteadyReference,
-    StoredPlanes, WarpParameters,
+    Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
+    PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes, WarpParameters,
 };
 
 #[derive(Default)]
@@ -62,6 +61,12 @@ impl FilterBackend for CpuBackend {
         Ok(CpuImage::new(width, height, channels))
     }
 
+    fn write_vectors(&mut self, vectors: &[[f32; 4]], target: &mut CpuImage) {
+        for (value, &found) in target.data.iter_mut().zip(vectors.as_flattened()) {
+            *value = found;
+        }
+    }
+
     fn upload(&mut self, plane: &Plane, target: &mut CpuImage) {
         for (value, &code) in target.data.iter_mut().zip(&plane.samples) {
             *value = f32::from(code) / 255.0;
@@ -78,44 +83,22 @@ impl FilterBackend for CpuBackend {
         deinterlace::spatial_guess(woven, parity, kind, target);
     }
 
-    fn smooth_vertical(&mut self, source: &CpuImage, target: &mut CpuImage) {
-        deinterlace::smooth_vertical(source, target);
-    }
-
-    fn downsample(&mut self, source: &CpuImage, target: &mut CpuImage) {
-        deinterlace::downsample(source, target);
-    }
-
-    fn search_motion(
+    fn deinterlace(
         &mut self,
-        current: &CpuImage,
-        reference: &CpuImage,
-        seeds: Option<&CpuImage>,
-        parameters: &SearchParameters,
-        vectors: &mut CpuImage,
-    ) {
-        search::search_motion(current, reference, seeds, parameters, vectors);
-    }
-
-    fn fuse(
-        &mut self,
-        guess: &CpuImage,
-        references: &[FusionReference<'_, CpuImage>],
+        input: &FusionInput<'_, CpuImage>,
         parameters: &FusionParameters,
         target: &mut CpuImage,
     ) {
-        fusion::fuse(guess, references, parameters, target);
+        cell_fusion::fuse(input.guess, input.references, parameters, target);
     }
 
-    fn comb_check(
+    fn deinterlace_pair(
         &mut self,
-        fused: &CpuImage,
-        guess: &CpuImage,
-        parity: usize,
-        threshold: f32,
-        target: &mut CpuImage,
+        inputs: &[FusionInput<'_, CpuImage>; 2],
+        parameters: &FusionParameters,
+        targets: [&mut CpuImage; 2],
     ) {
-        fusion::comb_check(fused, guess, parity, threshold, target);
+        chroma_fusion::fuse(inputs, parameters, targets);
     }
 
     fn calm_colour(

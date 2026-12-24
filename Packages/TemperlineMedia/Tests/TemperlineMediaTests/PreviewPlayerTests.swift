@@ -3,12 +3,16 @@
 import AVFoundation
 import Foundation
 import Synchronization
-import TemperlineAnalysis
-import TemperlineEngine
-import TemperlineMPEG
+import TemperlineRust
 import Testing
 
 @testable import TemperlineMedia
+
+private let unchanged: ClipSettings = {
+    var settings = ClipSettings.default
+    settings.autoColour = false
+    return settings
+}()
 
 @Suite(.enabled(if: ffmpegPath != nil), .serialized)
 struct PreviewPlayerTests {
@@ -16,16 +20,16 @@ struct PreviewPlayerTests {
         let folder = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try clip(in: folder, name: "slow", seconds: 6)
-        let inspected = try ClipAnalyzer.inspect(url)
+        let analysis = try await ClipAnalyzer.analyse(url)
         let sinks = PreviewSinks(
             processed: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             original: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             audio: AVSampleBufferAudioRenderer())
         let player = PreviewPlayer(
-            context: try MetalContext(), sinks: sinks, onReduced: { _ in Thread.sleep(forTimeInterval: 0.1) })
+            sinks: sinks, onReduced: { _ in Thread.sleep(forTimeInterval: 0.1) })
         try await player.load(
             PreviewSource(
-                url: url, info: inspected.info, colour: ColourPlan(shots: []), manual: ClipSettings.default.manualAdjustment, size: .hd720,
+                url: url, analysis: analysis, settings: unchanged, size: .hd720,
                 detail: .off))
 
         await player.play()
@@ -42,16 +46,15 @@ struct PreviewPlayerTests {
         let folder = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try clip(in: folder, name: "short", seconds: 2)
-        let inspected = try ClipAnalyzer.inspect(url)
+        let analysis = try await ClipAnalyzer.analyse(url)
         let sinks = PreviewSinks(
             processed: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             original: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             audio: AVSampleBufferAudioRenderer())
-        let player = PreviewPlayer(context: try MetalContext(), sinks: sinks)
+        let player = PreviewPlayer(sinks: sinks)
         try await player.load(
             PreviewSource(
-                url: url, info: inspected.info, colour: ColourPlan(shots: []),
-                manual: ClipSettings.default.manualAdjustment, size: .hd720, detail: .off))
+                url: url, analysis: analysis, settings: unchanged, size: .hd720, detail: .off))
 
         await player.play()
         try await Task.sleep(for: .seconds(4))
@@ -67,20 +70,19 @@ struct PreviewPlayerTests {
         let folder = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try clip(in: folder, name: "ends", seconds: 2)
-        let inspected = try ClipAnalyzer.inspect(url)
+        let analysis = try await ClipAnalyzer.analyse(url)
         let sinks = PreviewSinks(
             processed: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             original: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             audio: AVSampleBufferAudioRenderer())
         let stillsAfterEnd = Mutex<Int?>(nil)
         let player = PreviewPlayer(
-            context: try MetalContext(), sinks: sinks,
+            sinks: sinks,
             onHistograms: { _, _ in stillsAfterEnd.withLock { $0 = $0.map { $0 + 1 } } },
             onEnded: { stillsAfterEnd.withLock { $0 = 0 } })
         try await player.load(
             PreviewSource(
-                url: url, info: inspected.info, colour: ColourPlan(shots: []),
-                manual: ClipSettings.default.manualAdjustment, size: .hd720, detail: .off))
+                url: url, analysis: analysis, settings: unchanged, size: .hd720, detail: .off))
 
         await player.play()
         try await Task.sleep(for: .seconds(4))
@@ -94,18 +96,17 @@ struct PreviewPlayerTests {
         let folder = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try clip(in: folder, name: "scrub", seconds: 8)
-        let inspected = try ClipAnalyzer.inspect(url)
+        let analysis = try await ClipAnalyzer.analyse(url)
         let sinks = PreviewSinks(
             processed: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             original: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             audio: AVSampleBufferAudioRenderer())
         let frames = Mutex(0)
         let player = PreviewPlayer(
-            context: try MetalContext(), sinks: sinks, onReduced: { _ in frames.withLock { $0 += 1 } })
+            sinks: sinks, onReduced: { _ in frames.withLock { $0 += 1 } })
         try await player.load(
             PreviewSource(
-                url: url, info: inspected.info, colour: ColourPlan(shots: []),
-                manual: ClipSettings.default.manualAdjustment, size: .hd720, detail: .off))
+                url: url, analysis: analysis, settings: unchanged, size: .hd720, detail: .off))
 
         await player.play()
         try await Task.sleep(for: .milliseconds(500))
@@ -132,15 +133,14 @@ struct PreviewPlayerTests {
         let folder = try scratch()
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try clip(in: folder, name: "resize", seconds: 8)
-        let inspected = try ClipAnalyzer.inspect(url)
+        let analysis = try await ClipAnalyzer.analyse(url)
         let sinks = PreviewSinks(
             processed: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             original: AVSampleBufferDisplayLayer().sampleBufferRenderer,
             audio: AVSampleBufferAudioRenderer())
-        let player = PreviewPlayer(context: try MetalContext(), sinks: sinks)
+        let player = PreviewPlayer(sinks: sinks)
         var source = PreviewSource(
-            url: url, info: inspected.info, colour: ColourPlan(shots: []),
-            manual: ClipSettings.default.manualAdjustment, size: .hd720, detail: .off)
+            url: url, analysis: analysis, settings: unchanged, size: .hd720, detail: .off)
         try await player.load(source)
 
         await player.play()
@@ -154,35 +154,23 @@ struct PreviewPlayerTests {
     }
 }
 
-@Test func remasterFollowsTheClipNotAutoColour() {
-    let info = ClipInfo(
-        raster: Raster(width: 720, height: 576), frameRate: Rational(25), shape: .sixteenByNine, scan: .topFirst,
-        scanSource: .stream, duration: Rational(1), audio: nil)
-    func source(autoColour: Bool, remaster: Bool) -> PreviewSource {
-        PreviewSource(
-            url: URL(fileURLWithPath: "/clip.mpg"), info: info, colour: ColourPlan(shots: []),
-            manual: ManualAdjustment(autoColour: autoColour), size: .hd720, detail: .off, remaster: remaster)
+@Suite(.enabled(if: ffmpegPath != nil), .serialized)
+struct PreviewSessionTests {
+    @Test(arguments: [(true, false, 1280), (true, true, 1280), (false, true, 1024)])
+    func aPausedDraftIsFullQualityOnlyWhenRemastering(remaster: Bool, autoColour: Bool, width: Int) async throws {
+        let folder = try scratch()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try clip(in: folder, name: "still", seconds: 1)
+        var settings = ClipSettings.default
+        settings.remaster = remaster
+        settings.autoColour = autoColour
+        var session = try PreviewSession(url: url, isPAL: true)
+        _ = try session.configure(
+            PreviewSource(
+                url: url, analysis: try await ClipAnalyzer.analyse(url), settings: settings, size: .hd720,
+                detail: .off))
+        try session.player.still(at: RustTime(numerator: 1, denominator: 2))
+        let shown = try #require(try session.frames(.after).last)
+        #expect(CVPixelBufferGetWidth(shown.pixelBuffer) == width)
     }
-    #expect(source(autoColour: false, remaster: true).configuration.remaster)
-    #expect(!source(autoColour: true, remaster: false).configuration.remaster)
 }
-
-@Test func draftPreviewPausesOnAFullQualityStillWhenRemastering() {
-    let info = ClipInfo(
-        raster: Raster(width: 720, height: 576), frameRate: Rational(25), shape: .sixteenByNine, scan: .topFirst,
-        scanSource: .stream, duration: Rational(1), audio: nil)
-    func source(remaster: Bool, fullQuality: Bool) -> PreviewSource {
-        PreviewSource(
-            url: URL(fileURLWithPath: "/clip.mpg"), info: info, colour: ColourPlan(shots: []),
-            manual: ClipSettings.default.manualAdjustment, size: .hd720, detail: .off, remaster: remaster,
-            fullQuality: fullQuality)
-    }
-    let draft = source(remaster: true, fullQuality: false)
-    #expect(draft.configuration.draft)
-    #expect(draft.rendersFullQualityStill)
-    #expect(!draft.stillConfiguration.draft)
-    #expect(draft.stillConfiguration.remaster)
-    #expect(!source(remaster: false, fullQuality: false).rendersFullQualityStill)
-    #expect(!source(remaster: true, fullQuality: true).rendersFullQualityStill)
-}
-

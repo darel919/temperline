@@ -15,6 +15,8 @@ image="Temperline-$version.dmg"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+scripts/build-rust.sh
+
 xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Release \
     -destination 'platform=macOS' -derivedDataPath "$work/derived" ARCHS=arm64 SUPPRESS_WARNINGS=NO \
     CURRENT_PROJECT_VERSION="$build" TEMPERLINE_VERSION="$version" build

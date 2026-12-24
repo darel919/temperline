@@ -37,6 +37,8 @@ export function useWorkspace() {
     output: computed(() => settings.value.output),
     fullQuality: computed(() => settings.value.fullQualityPreview),
     busy: conversion.running,
+    yielding: computed(() => conversion.running.value || benchmark.running.value),
+    proxyEligible: computed(() => device.report.value !== null && device.report.value.filterPath !== 'cpu'),
   })
   useJobKeepAlive({
     running: conversion.running,

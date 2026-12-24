@@ -2,15 +2,15 @@
 
 import AudioToolbox
 import CoreMedia
-import TemperlineMPEG
+import TemperlineRust
 
-public enum AudioSampleError: Error {
+enum AudioSampleError: Error {
     case format
     case buffer
 }
 
-public enum AudioSamples {
-    public static func format(for info: AudioInfo) throws -> CMAudioFormatDescription {
+enum AudioSamples {
+    static func format(for info: AudioInfo) throws -> CMAudioFormatDescription {
         var description = AudioStreamBasicDescription()
         description.mSampleRate = Float64(info.sampleRate)
         description.mChannelsPerFrame = UInt32(info.channels)
@@ -40,7 +40,7 @@ public enum AudioSamples {
         return format
     }
 
-    private static func layoutTag(channels: Int, codec: TemperlineMPEG.AudioCodec) -> AudioChannelLayoutTag {
+    private static func layoutTag(channels: Int, codec: AudioCodec) -> AudioChannelLayoutTag {
         let surround = codec == .ac3 ? kAudioChannelLayoutTag_MPEG_5_1_C : kAudioChannelLayoutTag_MPEG_5_1_A
         switch channels {
         case 1: return kAudioChannelLayoutTag_Mono
@@ -50,14 +50,14 @@ public enum AudioSamples {
         }
     }
 
-    public static func buffer(_ packet: AudioPacket, format: CMAudioFormatDescription) throws -> CMSampleBuffer {
+    static func buffer(_ packet: RustAudioPacket, format: CMAudioFormatDescription) throws -> CMSampleBuffer {
         let block = try blockBuffer(packet.data)
         let time = CMTime(value: packet.time.numerator, timescale: CMTimeScale(packet.time.denominator))
         var sample: CMSampleBuffer?
-        let isPCM = packet.info.codec == .lpcm
+        let isPCM = packet.format.codec == .lpcm
         var sizes = [isPCM ? packet.data.count / max(packet.samples, 1) : packet.data.count]
         var timing = CMSampleTimingInfo(
-            duration: CMTime(value: CMTimeValue(isPCM ? 1 : packet.samples), timescale: CMTimeScale(packet.info.sampleRate)),
+            duration: CMTime(value: CMTimeValue(isPCM ? 1 : packet.samples), timescale: CMTimeScale(packet.format.sampleRate)),
             presentationTimeStamp: time, decodeTimeStamp: .invalid)
         let status = CMSampleBufferCreateReady(
             allocator: nil, dataBuffer: block, formatDescription: format,

@@ -139,12 +139,6 @@ impl F4 {
     }
 
     #[inline(always)]
-    pub fn deinterleave(values: &[f32; 16]) -> [Self; 4] {
-        let float32x4x4_t(a, b, c, d) = unsafe { vld4q_f32(values.as_ptr()) };
-        [Self(a), Self(b), Self(c), Self(d)]
-    }
-
-    #[inline(always)]
     pub fn neighbours(self, length: usize) -> [[usize; 4]; 2] {
         let last = i32::try_from(length.saturating_sub(1)).unwrap_or(i32::MAX);
         let mut low = [0; 4];

@@ -5,11 +5,11 @@ mod config;
 mod cpu;
 mod engine;
 mod error;
+mod motion;
 
 pub use backend::{
     Channels, DetailObservation, FilterBackend, FusionInput, FusionParameters, FusionReference,
-    PlaneKind, ResidualParameters, ScaleParameters, SearchMode, SearchParameters, SteadyReference,
-    StoredPlanes, WarpParameters,
+    PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes, WarpParameters,
 };
 pub use config::{DetailLevel, EngineConfiguration};
 pub use cpu::{CpuBackend, CpuImage, CpuPending};

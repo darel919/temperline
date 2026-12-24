@@ -5,7 +5,6 @@ export interface PlanarPicture {
   height: number
   luma: Uint8Array
   chroma: Uint8Array
-  inputTenBit: boolean
   pal: boolean
 }
 
@@ -37,7 +36,7 @@ function planar10(picture: PlanarPicture): Uint16Array {
 function semiPlanar8(picture: PlanarPicture): Uint8Array {
   const samples = picture.width * picture.height
   const data = new Uint8Array((samples * 3) / 2)
-  if (picture.inputTenBit) {
+  if (picture.luma.length > samples) {
     narrow(words(picture.luma), data, 0)
     narrow(words(picture.chroma), data, samples)
   } else {

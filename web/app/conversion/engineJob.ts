@@ -3,7 +3,7 @@
 import type { WorkerEvent, WorkerRequest } from '~/engine/contract'
 import { onEngineEvent, postToEngine } from '~/conversion/engineClient'
 
-export type JobOutcome = Exclude<WorkerEvent, { type: 'progress' }>
+export type JobOutcome = Exclude<WorkerEvent, { type: 'progress' | 'proxyChunks' }>
 export type ProgressEvent = Extract<WorkerEvent, { type: 'progress' }>
 
 export function runEngineJob(request: WorkerRequest, onProgress?: (event: ProgressEvent) => void): Promise<JobOutcome> {
@@ -14,6 +14,7 @@ export function runEngineJob(request: WorkerRequest, onProgress?: (event: Progre
         onProgress?.(event)
         return
       }
+      if (event.type === 'proxyChunks') return
       stop()
       resolve(event)
     })

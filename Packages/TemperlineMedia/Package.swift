@@ -3,20 +3,16 @@
 import PackageDescription
 
 let strict: [SwiftSetting] = [.swiftLanguageMode(.v6), .treatAllWarnings(as: .error)]
-let rust = Context.environment["TEMPERLINE_RUST_ENGINE"] == "1"
-let variant: [SwiftSetting] = rust ? [.define("TEMPERLINE_RUST_ENGINE")] : []
 
 let package = Package(
     name: "TemperlineMedia",
     platforms: [.macOS(.v26)],
     products: [.library(name: "TemperlineMedia", targets: ["TemperlineMedia"])],
     dependencies: [
-        .package(path: "../TemperlineMPEG"),
-        .package(path: "../TemperlineAnalysis"),
-        .package(path: "../TemperlineEngine"),
+        .package(path: "../TemperlineRust"),
     ],
     targets: [
-        .target(name: "TemperlineMedia", dependencies: ["TemperlineMPEG", "TemperlineAnalysis", "TemperlineEngine"], swiftSettings: strict + variant),
-        .testTarget(name: "TemperlineMediaTests", dependencies: ["TemperlineMedia", "TemperlineMPEG", "TemperlineAnalysis", "TemperlineEngine"], swiftSettings: strict),
+        .target(name: "TemperlineMedia", dependencies: ["TemperlineRust"], swiftSettings: strict),
+        .testTarget(name: "TemperlineMediaTests", dependencies: ["TemperlineMedia", "TemperlineRust"], swiftSettings: strict),
     ]
 )

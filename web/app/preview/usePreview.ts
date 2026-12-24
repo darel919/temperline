@@ -5,12 +5,16 @@ import type { ClipItem } from '~/clips/clipItem'
 import type { OutputSettings } from '~/engine/contract'
 import { requestPreviewFrame } from '~/preview/previewRequest'
 import type { JobOutcome } from '~/conversion/engineJob'
+import { useProxy } from '~/preview/useProxy'
+import type { PicturePair } from '~/preview/proxyDecoder'
 
 export interface PreviewSource {
   clip: ComputedRef<ClipItem | null>
   output: ComputedRef<OutputSettings>
   fullQuality: ComputedRef<boolean>
   busy: Ref<boolean>
+  yielding: ComputedRef<boolean>
+  proxyEligible: ComputedRef<boolean>
 }
 
 export interface PreviewRange {
@@ -36,6 +40,14 @@ export function usePreview(source: PreviewSource) {
   let clockOrigin = 0
   let clockStart = 0
   let settleTimer: ReturnType<typeof setTimeout> | null = null
+  let tickHandle = 0
+  let peekedAt = 0
+  const proxy = useProxy({
+    clip: source.clip,
+    output: source.output,
+    eligible: source.proxyEligible,
+    yielding: source.yielding,
+  })
 
   const range = computed<PreviewRange>(() => {
     const clip = source.clip.value
@@ -53,11 +65,11 @@ export function usePreview(source: PreviewSource) {
     return Math.min(Math.max(seconds, range.value.start), range.value.end)
   }
 
-  function showFrame(outcome: Extract<JobOutcome, { type: 'previewed' }>): void {
+  function showPictures(pictures: PicturePair, draft: boolean): void {
     closeBitmaps(before.value, after.value)
-    before.value = outcome.before
-    after.value = outcome.after
-    reduced.value = outcome.reduced
+    before.value = pictures.before
+    after.value = pictures.after
+    reduced.value = draft
   }
 
   function requestAt(seconds: number): void {
@@ -76,17 +88,6 @@ export function usePreview(source: PreviewSource) {
     }).then((outcome) => settle(id, outcome))
   }
 
-  function advancePlayback(): void {
-    const next = clockOrigin + (performance.now() - clockStart) / 1000
-    if (next >= range.value.end) {
-      playing.value = false
-      position.value = range.value.end
-      return
-    }
-    position.value = next
-    requestAt(next)
-  }
-
   function settle(id: string, outcome: JobOutcome): void {
     if (outcome.type === 'previewed') {
       if (id !== latestId) {
@@ -94,8 +95,7 @@ export function usePreview(source: PreviewSource) {
         return
       }
       loading.value = false
-      showFrame(outcome)
-      if (playing.value) advancePlayback()
+      showPictures(outcome, outcome.reduced)
       return
     }
     if (id !== latestId) return
@@ -104,6 +104,54 @@ export function usePreview(source: PreviewSource) {
       playing.value = false
       message.value = outcome.message
     }
+  }
+
+  async function showProxy(seconds: number, current: () => boolean): Promise<void> {
+    const pictures = await proxy.picturesAt(seconds)
+    if (!pictures) return
+    if (!current()) {
+      closeBitmaps(pictures.before, pictures.after)
+      return
+    }
+    latestId = ''
+    loading.value = false
+    showPictures(pictures, true)
+  }
+
+  async function tick(): Promise<void> {
+    if (!playing.value) return
+    const next = clockOrigin + (performance.now() - clockStart) / 1000
+    if (next >= range.value.end) {
+      halt()
+      position.value = range.value.end
+      requestAt(position.value)
+      return
+    }
+    if (proxy.covers(next)) {
+      position.value = next
+      await showProxy(next, () => playing.value)
+    } else if (!loading.value) {
+      position.value = next
+      requestAt(next)
+    }
+    if (playing.value) schedule()
+  }
+
+  function schedule(): void {
+    cancelAnimationFrame(tickHandle)
+    tickHandle = requestAnimationFrame(() => void tick())
+  }
+
+  function halt(): void {
+    playing.value = false
+    cancelAnimationFrame(tickHandle)
+  }
+
+  function peek(seconds: number): void {
+    halt()
+    peekedAt = clamp(seconds)
+    const wanted = peekedAt
+    void showProxy(wanted, () => peekedAt === wanted)
   }
 
   function scheduleSettle(): void {
@@ -121,15 +169,18 @@ export function usePreview(source: PreviewSource) {
     clockOrigin = position.value
     clockStart = performance.now()
     playing.value = true
-    requestAt(position.value)
+    schedule()
   }
 
   function pause(): void {
-    playing.value = false
+    if (!playing.value) return
+    halt()
+    requestAt(position.value)
   }
 
   function seek(seconds: number): void {
-    playing.value = false
+    halt()
+    peekedAt = Number.NaN
     position.value = clamp(seconds)
     requestAt(position.value)
   }
@@ -137,7 +188,7 @@ export function usePreview(source: PreviewSource) {
   watch(
     () => source.clip.value?.id,
     () => {
-      playing.value = false
+      halt()
       position.value = range.value.start
       scheduleSettle()
     },
@@ -152,20 +203,27 @@ export function usePreview(source: PreviewSource) {
         source.fullQuality.value,
       ]),
     () => {
-      playing.value = false
+      halt()
       scheduleSettle()
     },
   )
 
   watch(source.busy, (busy) => {
-    if (busy) playing.value = false
+    if (busy) halt()
     else scheduleSettle()
   })
 
   onUnmounted(() => {
     if (settleTimer !== null) clearTimeout(settleTimer)
+    halt()
     closeBitmaps(before.value, after.value)
   })
 
-  return { position, before, after, reduced, loading, playing, message, range, frameSeconds, play, pause, seek }
+  const preparing = computed(() => {
+    const duration = source.clip.value?.facts?.durationSeconds
+    if (!proxy.generating.value || !duration) return null
+    return Math.min(1, proxy.readySeconds.value / duration)
+  })
+
+  return { position, before, after, reduced, loading, playing, message, range, frameSeconds, preparing, play, pause, seek, peek }
 }

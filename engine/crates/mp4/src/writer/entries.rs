@@ -66,9 +66,36 @@ pub(crate) fn audio(track: &AudioTrack) -> Option<Vec<u8>> {
             body.full(b"pcmC", 0, 0, |pcm| {
                 pcm.u8(1).u8(width);
             });
+            if info.channels > 1 {
+                channel_layout(body, info.channels);
+            }
         }),
     }
     Some(output.0)
+}
+
+fn channel_layout(body: &mut Bytes, channels: u16) {
+    const CHANNELS_IN_ORDER: u8 = 0x11;
+    const STEREO: u8 = 2;
+    const EXPLICIT_POSITION: u8 = 126;
+    let count = u8::try_from(channels).unwrap_or(u8::MAX);
+    body.full(b"chnl", 1, 0, |layout| {
+        layout.u8(CHANNELS_IN_ORDER).u8(count);
+        match count {
+            2 => {
+                layout.u8(STEREO).u8(0);
+            }
+            6 => {
+                layout.u8(0).u8(count).put(&[0, 1, 2, 3, 4, 5]);
+            }
+            _ => {
+                layout.u8(0).u8(count);
+                (0..count).for_each(|_| {
+                    layout.u8(EXPLICIT_POSITION).zeros(3);
+                });
+            }
+        }
+    });
 }
 
 fn sample_entry(

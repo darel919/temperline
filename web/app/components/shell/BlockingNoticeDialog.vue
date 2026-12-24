@@ -11,7 +11,7 @@ const notice = useBlockingNotice()
     <div v-if="notice" class="notice">
       <p v-for="(line, index) in notice.body" :key="index">{{ line }}</p>
     </div>
-    <div class="actions">
+    <div class="dialog-actions">
       <button type="button" class="btn btn--primary" data-autofocus @click="closeBlocking">OK</button>
     </div>
   </AppDialog>
@@ -20,12 +20,6 @@ const notice = useBlockingNotice()
 <style scoped>
 .notice {
   display: grid;
-  gap: 0.6rem;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
   gap: 0.6rem;
 }
 </style>

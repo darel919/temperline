@@ -14,5 +14,8 @@ let package = Package(
             name: "TemperlineRust", dependencies: ["CTemperline"],
             swiftSettings: [.swiftLanguageMode(.v6), .treatAllWarnings(as: .error)],
             linkerSettings: [.unsafeFlags(["-L\(library)"])]),
+        .testTarget(
+            name: "TemperlineRustTests", dependencies: ["TemperlineRust"],
+            swiftSettings: [.swiftLanguageMode(.v6), .treatAllWarnings(as: .error)]),
     ]
 )

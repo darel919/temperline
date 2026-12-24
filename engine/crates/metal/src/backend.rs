@@ -4,11 +4,12 @@ use objc2_metal::MTLPixelFormat;
 use temperline_colour::ColourTable;
 use temperline_gpu::EngineError;
 
-use crate::commands::{Bind, Commands};
+use crate::commands::{Bind, Commands, Grid};
 use crate::device::Context;
 use crate::image::{Ring, Shape, Texture, Textures};
 use crate::kernel::Kernel;
 use crate::parameters::Parameters;
+use crate::scaling::WeightKey;
 
 pub(crate) const TABLE_SIZE: usize = 33;
 
@@ -20,6 +21,7 @@ pub struct MetalBackend {
     pub(crate) table: Texture,
     pub(crate) tables: Ring,
     pub(crate) spare_outputs: Vec<Texture>,
+    pub(crate) weights: Vec<(WeightKey, Texture)>,
 }
 
 // SAFETY: every Metal object is owned by this value and only reached through `&mut self`.
@@ -39,6 +41,7 @@ impl MetalBackend {
             table,
             tables: Ring::default(),
             spare_outputs: Vec::new(),
+            weights: Vec::new(),
         })
     }
 
@@ -50,6 +53,21 @@ impl MetalBackend {
         grid: &Texture,
     ) {
         let grid = (grid.shape.width, grid.shape.height);
+        self.dispatch_grid(kernel, binds, parameters, grid, None);
+    }
+
+    pub(crate) fn dispatch_grid(
+        &mut self,
+        kernel: Kernel,
+        binds: &[Bind<'_>],
+        parameters: Parameters,
+        grid: (usize, usize),
+        group: Option<(usize, usize)>,
+    ) {
+        let grid = Grid {
+            threads: grid,
+            group,
+        };
         self.commands
             .dispatch(&self.context, kernel, binds, parameters.as_bytes(), grid);
     }

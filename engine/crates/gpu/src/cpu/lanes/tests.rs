@@ -53,12 +53,6 @@ fn lanes_match_scalar_arithmetic_bit_for_bit() {
 
 #[test]
 fn lanes_move_values_like_scalar_code() {
-    let values: [f32; 16] = std::array::from_fn(|index| index as f32 * 0.5);
-    let wide = F4::deinterleave(&values).map(F4::array);
-    assert_eq!(
-        wide,
-        scalar::F4::deinterleave(&values).map(scalar::F4::array)
-    );
     let turned = F4::transpose(SAMPLES.map(F4::new)).map(F4::array);
     let expected = scalar::F4::transpose(SAMPLES.map(scalar::F4::new)).map(scalar::F4::array);
     assert_eq!(turned, expected);

@@ -11,6 +11,7 @@ mod encoder;
 mod facts;
 mod io;
 mod preview;
+mod proxy;
 mod session;
 mod settings;
 
@@ -19,6 +20,7 @@ pub use control::JobControl;
 pub use conversion::{ConversionRequest, ConversionSummary};
 pub use facts::Facts;
 pub use preview::{Picture, PreviewPictures};
+pub use proxy::{Proxy, ProxyFrame};
 pub use session::Session;
 pub use settings::{ClipOptions, OutputOptions};
 

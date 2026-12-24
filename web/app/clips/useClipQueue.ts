@@ -25,7 +25,6 @@ export function useClipQueue(claim: (item: ClipItem) => void) {
     if (selectedId.value === null) selectedId.value = clips.value[firstNew]?.id ?? null
     for (const item of clips.value.slice(firstNew)) {
       await probeClip(item)
-      if (item.status === 'unreadable') notify(`${item.file.name} couldn't be read. ${item.message ?? ''}`.trim(), 'error')
     }
   }
 

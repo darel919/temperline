@@ -115,8 +115,7 @@ struct InspectorView: View {
             }
             if entry.item.settings.autoColour, let analysis = entry.analysis {
                 AutoColourChanges(
-                    changes: analysis.colour.values(at: model.playheadSeconds)
-                        .changes(amount: entry.item.settings.amount))
+                    changes: analysis.changes(at: model.playheadSeconds, amount: entry.item.settings.amount))
             }
             HStack(spacing: 6) {
                 Toggle("Remaster", isOn: setting(\.remaster))

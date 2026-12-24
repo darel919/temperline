@@ -2,10 +2,8 @@
 
 import AVFoundation
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
 import TemperlineMedia
-import TemperlineMPEG
+import TemperlineRust
 
 enum Bench {
     enum Stage: String {
@@ -39,58 +37,53 @@ enum Bench {
         return (frames, Double(elapsed.seconds) + Double(elapsed.attoseconds) * 1e-18)
     }
 
+    private static func reader(_ clip: URL) throws -> RustVideoReader {
+        try RustVideoReader(data: Data(contentsOf: clip, options: .alwaysMapped), position: 0, origin: nil)
+    }
+
     private static func decode(_ clip: URL) throws {
-        let file = try MediaFile(url: clip)
+        let pictures = try reader(clip)
         let result = try measure {
-            var reader = file.video()
             var frames = 0
-            while try reader.next() != nil { frames += 1 }
+            while try pictures.next() != nil { frames += 1 }
             return frames
         }
         report(.decode, frames: result.frames, seconds: result.seconds)
     }
 
-    private static func held(_ clip: URL) throws -> [VideoFrame] {
-        var reader = try MediaFile(url: clip).video()
-        var frames: [VideoFrame] = []
-        while frames.count < heldFrames, let frame = try reader.next() { frames.append(frame) }
+    private static func held(_ clip: URL) throws -> [RustPicture] {
+        let pictures = try reader(clip)
+        var frames: [RustPicture] = []
+        while frames.count < heldFrames, let frame = try pictures.next() { frames.append(frame) }
+        guard !frames.isEmpty else { throw ToolError.badInput(clip.path) }
         return frames
     }
 
-    private static func makeEngine(remaster: Bool) throws -> VideoEngine {
-        try VideoEngine(
-            context: MetalContext(),
-            configuration: EngineConfiguration(
-                source: Raster(width: 720, height: 576), output: Raster(width: 960, height: 720), scan: .topFirst,
-                tenBit: true, detail: .natural, remaster: remaster))
+    private static func makeRenderer(remaster: Bool) throws -> Renderer {
+        try Renderer(
+            RustConfiguration(
+                sourceWidth: 720, sourceHeight: 576, outputWidth: 960, outputHeight: 720, scan: .topFirst,
+                detail: .natural, tenBit: true, draft: false, remaster: remaster))
     }
 
     private static func render(
-        _ engine: VideoEngine, _ frames: [VideoFrame], count: Int, each: (RenderedFrame) throws -> Void
+        _ renderer: Renderer, _ frames: [RustPicture], count: Int, each: (CVPixelBuffer) -> Void
     ) throws {
-        var pending: [RenderedFrame] = []
         for index in 0..<count {
-            var frame = frames[index % frames.count]
-            frame.presentationTime = Rational(Int64(index), 25)
-            pending += try engine.process(frame, framePeriod: Rational(1, 25))
-            while pending.count > 3 {
-                let done = pending.removeFirst()
-                try done.wait()
-                try each(done)
-            }
+            let frame = frames[index % frames.count]
+            try renderer.process(
+                luma: frame.luma, cb: frame.cb, cr: frame.cr, width: frame.width, height: frame.height, index: index
+            ).forEach(each)
         }
-        for done in try pending + engine.finish() {
-            try done.wait()
-            try each(done)
-        }
+        try renderer.finish().forEach(each)
     }
 
     private static func filter(_ clip: URL, remaster: Bool) throws {
         let frames = try held(clip)
-        let engine = try makeEngine(remaster: remaster)
+        let renderer = try makeRenderer(remaster: remaster)
         let result = try measure {
             var rendered = 0
-            try render(engine, frames, count: filteredFrames) { _ in rendered += 1 }
+            try render(renderer, frames, count: filteredFrames) { _ in rendered += 1 }
             return rendered
         }
         report(.filter, frames: result.frames, seconds: result.seconds)
@@ -98,7 +91,7 @@ enum Bench {
 
     private static func encode(_ clip: URL, into folder: URL) async throws {
         var pictures: [CVPixelBuffer] = []
-        try render(makeEngine(remaster: false), held(clip), count: 30) { pictures.append($0.pixelBuffer) }
+        try render(makeRenderer(remaster: false), held(clip), count: 30) { pictures.append($0) }
         let url = folder.appending(path: "encode-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -129,7 +122,7 @@ enum Bench {
         var settings = ClipSettings.default
         settings.remaster = remaster
         let start = Date.now
-        let result = try await ConversionJob(context: MetalContext()).run(
+        let result = try await ConversionJob().run(
             ConversionRequest(sources: [clip], outputDirectory: folder, clip: settings, analysis: analysis))
         report(.job, frames: result.frames, seconds: Date.now.timeIntervalSince(start))
         try FileManager.default.removeItem(at: result.output)

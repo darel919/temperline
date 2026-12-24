@@ -108,6 +108,21 @@ impl AudioSequence {
         })
     }
 
+    pub(crate) fn seeking(recording: &Recording, time: Rational) -> Result<Self, MediaError> {
+        let index = recording.part_at(time);
+        let part = recording.parts.get(index).ok_or(MediaError::Unreadable)?;
+        let position = if time > part.offset {
+            part.position(time)
+        } else {
+            0
+        };
+        Ok(Self {
+            recording: recording.clone(),
+            index,
+            reader: AudioReader::seeking(part.source.clone(), position)?,
+        })
+    }
+
     pub(crate) fn next_packet(&mut self) -> Result<Option<AudioPacket>, MediaError> {
         loop {
             let offset = self.recording.parts[self.index].offset;

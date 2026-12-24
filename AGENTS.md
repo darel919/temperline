@@ -6,8 +6,8 @@ This file and the code are the only project documentation for agents. `README.md
 
 ## Hard rules
 
-- Swift 6 language mode, warnings as errors, Apple silicon, macOS 26 or later.
-- The released Mac app has no third-party runtime dependencies. The Rust engine and the web app use only the packages listed in `THIRD_PARTY.md`. FFmpeg is a test tool only and is never bundled.
+- Swift 6 language mode, warnings as errors, Apple silicon, macOS 26 or later. Rust edition 2024, clippy with `-D warnings`.
+- The engine is Rust. The Mac app, the Rust engine and the web app use only the packages listed in `THIRD_PARTY.md`. Every crate linked into the app ships its licence text in `App/Resources/ThirdPartyLicenses.txt`. FFmpeg is a test tool only and is never bundled.
 - No third-party code or weights without the owner's approval and an entry in `THIRD_PARTY.md`. NonCommercial, NoDerivatives, research-only and GPL-2.0-only material is never allowed.
 - Licence is AGPL-3.0-only. The first line of every source file is the SPDX header. No other comments, except the `// SAFETY:` note and `/// # Safety` section that Rust `unsafe` code must carry.
 - No force unwraps or `try!` outside tests. Input files are untrusted: corrupt input must never crash or read out of bounds.
@@ -38,15 +38,12 @@ This file and the code are the only project documentation for agents. `README.md
 | Path | Owns | May use |
 |---|---|---|
 | `App/` | SwiftUI views and the `@MainActor @Observable` `AppModel` | All packages |
-| `Packages/TemperlineMPEG` | Program stream demuxer, MPEG-2 decoder, audio packets | Nothing |
-| `Packages/TemperlineAnalysis` | Field order, output size, Auto Colour decisions | MPEG |
-| `Packages/TemperlineEngine` | Metal deinterlacer, colour, scaler, detail | MPEG, Analysis |
-| `Packages/TemperlineMedia` | Conversion, queue, governor, preview, card detection, copy and format | MPEG, Analysis, Engine |
+| `Packages/TemperlineMedia` | Conversion, queue, governor, preview, card detection, copy and format, shared model types | Rust |
+| `Packages/TemperlineRust` | Swift wrapper over the C ABI | `engine/crates/ffi` |
 | `Packages/TemperlineMonitor` | CPU, GPU and heat readings | Nothing |
 | `Packages/TemperlineUpdate` | Update manifest, install, `temperline-release` tool | Nothing |
 | `Tools/quality` | Quality and speed measurement, never shipped | Packages |
-| `engine/` | Rust engine: `model`, `mpeg`, `analysis`, `colour`, `mp4`, `gpu` (filter orchestration and CPU reference), `metal`, `wgpu`, `core` (analysis and conversion), `encode` (VideoToolbox), `ffi` (C ABI), `wasm`; WGSL and Metal kernels in `engine/shaders` | See `THIRD_PARTY.md` |
-| `Packages/TemperlineRust` | Swift wrapper over the C ABI, used only when `TEMPERLINE_RUST_ENGINE=1` | `engine/crates/ffi` |
+| `engine/` | The engine: `model`, `mpeg`, `analysis`, `colour`, `mp4`, `gpu` (filter orchestration, CPU motion search and CPU reference), `metal`, `wgpu`, `core` (analysis, conversion, preview session), `encode` (VideoToolbox), `ffi` (C ABI), `wasm`; WGSL and Metal kernels in `engine/shaders` | See `THIRD_PARTY.md` |
 | `web/` | Temperline Web: static Nuxt interface, worker and WebCodecs encoder | `engine/crates/wasm` |
 
 - Analyses and thumbnails are cached per file and app build (`ClipCache`), so a relaunch analyses nothing.
@@ -72,32 +69,22 @@ This file and the code are the only project documentation for agents. `README.md
 
 ## Build and test
 
-Needs the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`) and FFmpeg for tests. Ask before installing anything.
-
-```sh
-for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG TemperlineUpdate; do
-    (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
-done
-for package in TemperlineEngine TemperlineMedia; do
-    (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' \
-        -configuration Release ENABLE_TESTABILITY=YES SUPPRESS_WARNINGS=NO)
-done
-xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Release \
-    -destination 'platform=macOS' -derivedDataPath build ARCHS=arm64 SUPPRESS_WARNINGS=NO build
-```
-
-`swift test` cannot compile the Metal shaders, so Engine and Media need `xcodebuild`. `DVTPlugIn` and `CoreSimulator` messages in its output are noise. Remove `build/` and `.build/` afterwards.
-
-## Rust engine and web app
-
-The Swift engine is what ships and is the reference. The Rust engine must match it. A behaviour fix in one goes into both.
+Needs Rust, the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`) and FFmpeg for tests. Ask before installing anything.
 
 ```sh
 (cd engine && cargo fmt --all --check && cargo clippy --release --workspace --all-targets -- -D warnings && cargo test --release --workspace)
+./scripts/build-rust.sh
+for package in TemperlineMonitor TemperlineRust TemperlineUpdate; do
+    (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
+done
+(cd Packages/TemperlineMedia && xcodebuild test -scheme TemperlineMedia -destination 'platform=macOS' \
+    -configuration Release ENABLE_TESTABILITY=YES SUPPRESS_WARNINGS=NO)
+xcodebuild -project Temperline.xcodeproj -scheme Temperline -configuration Release \
+    -destination 'platform=macOS,arch=arm64' -derivedDataPath build ARCHS=arm64 SUPPRESS_WARNINGS=NO build
 (cd web && bun install && bun run typecheck && bun test && bun run generate)
-./scripts/build-rust.sh && TEMPERLINE_RUST_ENGINE=1 xcodebuild -project Temperline.xcodeproj -scheme Temperline \
-    -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath build ARCHS=arm64 SUPPRESS_WARNINGS=NO build
 ```
+
+`scripts/build-rust.sh` runs as a build phase of the app. Swift package tests need it run first. `DVTPlugIn` and `CoreSimulator` messages in `xcodebuild` output are noise. Remove `build/` and `.build/` afterwards.
 
 The web build needs the `wasm32-unknown-unknown` target and the `wasm-bindgen` CLI version pinned in `engine/Cargo.lock`. Measured results are in `docs/RESULTS.md`.
 
@@ -107,13 +94,15 @@ Every push to `main` that passes CI publishes a signed release that installed ap
 
 ## Quality gates
 
-- Detail recovery: `temperline-quality detail <truth.y4m> <interlaced.y4m>` on the four Xiph clips, shrunk and interlaced, must beat the standard path on every upscaled clip, both with default sharpening and in the `-unsharpened` pair, which isolates recovery from the sharpening change. Last result: +0.16 to +0.85 dB unsharpened, +0.08 to +0.66 dB with sharpening, and 7 to 11 points more edge energy.
-- Deinterlacer: at least 1.0 dB above `bwdif` in average luma PSNR on the four Xiph clips, never below it on any, at least 10% less flicker, and at least 45 dB on a still test chart. Measure with `Tools/quality`. Last result: +1.31 dB and 13.6% less flicker.
+- Detail recovery: `temperline-quality detail <truth.y4m> <interlaced.y4m>` on the four Xiph clips, shrunk and interlaced, must beat the standard path on every upscaled clip, both with default sharpening and in the `-unsharpened` pair, which isolates recovery from the sharpening change. The gate clips are the Xiph clips scaled to 352x288 with Lanczos, then `tinterlace`. Last result: +0.12 to +0.34 dB unsharpened, +0.07 to +0.25 dB with sharpening, and 4 to 6 points more edge energy. At 1.33x from a Lanczos shrink Remaster is still up to 0.13 dB below standard on `city` and `crew`.
+- Deinterlacer: at least 1.0 dB above `bwdif` in average luma PSNR on the four Xiph clips, never below it on any, at least 10% less flicker, and at least 45 dB on a still test chart. Measure with `Tools/quality`. Last result: +1.62 dB, 15% less flicker (mean of the per-clip figures) and 62 dB on the still chart.
 - MPEG-2 decode: average PSNR of at least 50 dB against FFmpeg.
-- Speed target on an M4 MacBook Air: 6x real time for PAL to 720p HEVC. Measured about 5x, so the target is not met.
+- Speed target on an M4 MacBook Air: 6x real time for PAL to 720p HEVC. Last result on the noisy `speed.mpg` clip: 12x without Remaster and 5.8x with it, so the default setting is just short of the target.
 - Memory while converting: under 600 MB for one clip, 1.2 GB in total.
 
 ## Not yet verified
+
+- The Mac window with the Rust engine: preview, playback, sound and scrubbing.
 
 - Picture, detail and Auto Colour have not been judged by eye on the owner's footage, and QTGMC has not been compared.
 - A real split recording, and sustained speed over 30 minutes.

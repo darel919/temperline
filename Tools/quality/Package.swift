@@ -6,15 +6,13 @@ let package = Package(
     name: "temperline-quality",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(path: "../../Packages/TemperlineMPEG"),
-        .package(path: "../../Packages/TemperlineAnalysis"),
-        .package(path: "../../Packages/TemperlineEngine"),
         .package(path: "../../Packages/TemperlineMedia"),
+        .package(path: "../../Packages/TemperlineRust"),
     ],
     targets: [
         .executableTarget(
             name: "temperline-quality",
-            dependencies: ["TemperlineMPEG", "TemperlineAnalysis", "TemperlineEngine", "TemperlineMedia"],
+            dependencies: ["TemperlineMedia", "TemperlineRust"],
             swiftSettings: [.swiftLanguageMode(.v6), .treatAllWarnings(as: .error)])
     ]
 )

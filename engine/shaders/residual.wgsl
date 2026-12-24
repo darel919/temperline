@@ -6,18 +6,6 @@
 
 const BLOCK_AGREEMENT: f32 = 9.0 / 255.0;
 
-fn expected_at(at: vec2<f32>, factor: vec2<f32>) -> f32 {
-    let spread = sqrt(max(factor * factor - 1.0, vec2<f32>(0.0)));
-    var expected = 0.0;
-    for (var row = -1; row <= 1; row++) {
-        for (var column = -1; column <= 1; column++) {
-            let offset = vec2<f32>(f32(column), f32(row)) / 3.0 * spread;
-            expected += bilinear(estimate, at * factor + offset).r;
-        }
-    }
-    return expected / 9.0;
-}
-
 @fragment
 fn residual(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let at = vec2<i32>(position.xy);
@@ -36,7 +24,7 @@ fn residual(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     if any(moved < vec2<f32>(0.0)) || any(moved > size) {
         return vec4<f32>(0.0);
     }
-    let expected = expected_at(moved, params.v[0].yz);
+    let expected = bilinear(estimate, moved * params.v[0].yz).r;
     let block = error / BLOCK_AGREEMENT;
     let found = load(field, vec2<i32>(at.x, line)).r;
     return truncated(vec4<f32>(found - expected, exp(-block * block), 0.0, 0.0));

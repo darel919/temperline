@@ -28,17 +28,18 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
 
+      - name: Build the Rust engine
+        run: scripts/build-rust.sh
+
       - name: Test packages without shaders
         run: |
-          for package in TemperlineMonitor TemperlineAnalysis TemperlineMPEG TemperlineUpdate; do
+          for package in TemperlineMonitor TemperlineRust TemperlineUpdate; do
             (cd "Packages/$package" && swift test -c release -Xswiftc -enable-testing)
           done
 
-      - name: Test packages with Metal shaders
+      - name: Test the media package with Metal shaders
         run: |
-          for package in TemperlineEngine TemperlineMedia; do
-            (cd "Packages/$package" && xcodebuild test -scheme "$package" -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SUPPRESS_WARNINGS=NO)
-          done
+          (cd Packages/TemperlineMedia && xcodebuild test -scheme TemperlineMedia -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SUPPRESS_WARNINGS=NO)
 
       - name: Build app without signing
         run: xcodebuild -project Temperline.xcodeproj -scheme Temperline -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO SUPPRESS_WARNINGS=NO build
@@ -66,9 +67,7 @@ jobs:
           fi
 
       - name: Add Rust components
-        run: |
-          rustup component add clippy rustfmt
-          rustup target add wasm32-unknown-unknown
+        run: rustup component add clippy rustfmt
 
       - name: Lint and test the engine
         working-directory: engine
@@ -77,20 +76,16 @@ jobs:
           cargo clippy --release --workspace --all-targets -- -D warnings
           cargo test --release --workspace
 
-      - name: Build the web app
+      - name: Test the web app
         working-directory: web
         run: |
-          wanted=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' ../engine/Cargo.lock)
-          cargo install wasm-bindgen-cli --version "$wanted" --root ../engine/target/tools
           npm install --global bun
           bun install --frozen-lockfile
-          bun run typecheck
           bun test
-          bun run generate
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, engine]
     runs-on: macos-26
     permissions:
       contents: write

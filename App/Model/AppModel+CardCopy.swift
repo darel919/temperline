@@ -3,7 +3,6 @@
 import AppKit
 import Foundation
 import TemperlineMedia
-import TemperlineMPEG
 
 extension AppModel {
     func startCardCopy(card: Card, inventory: CardInventory, session: CardSession) {

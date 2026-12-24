@@ -1,10 +1,10 @@
 # Third-party software and material
 
-The released Mac app has no third-party runtime dependencies. No third-party code, libraries, models or weights are committed to this repository.
+No third-party source code, libraries, models or weights are committed to this repository, apart from licence texts.
 
-## Rust engine and Temperline Web dependencies
+## Engine, app and web dependencies
 
-The Rust engine (`engine/`) and the web app (`web/`) download these packages at build time. None is committed. The released Mac app contains none of them. A Mac build made with `TEMPERLINE_RUST_ENGINE=1` links the Rust engine, including the `objc2` family.
+The Rust engine (`engine/`) and the web app (`web/`) download these packages at build time. None is committed. The released Mac app statically links the engine with `bitflags`, `block2`, `dispatch2` and the `objc2` family, and ships their licence texts in `App/Resources/ThirdPartyLicenses.txt`.
 
 | Package | Used for | Licence |
 |---|---|---|

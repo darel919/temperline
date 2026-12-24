@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use js_sys::Function;
 use temperline_core::{Conversion, ConversionResult, convert_checkpointed};
 use temperline_gpu::{CpuBackend, FilterBackend};
@@ -127,6 +130,7 @@ impl Session {
         let filters = Filters::shared(request.path).await;
         let path = filters.path();
         let settings = request.clip.settings();
+        let eight_bit_frames = Arc::new(AtomicBool::new(false));
         let job = Job {
             request: Conversion {
                 recording: &self.recording,
@@ -136,14 +140,18 @@ impl Session {
                 recorded_at_unix_seconds: request.recorded_at.map(|seconds| seconds as i64),
                 sample_seconds: request.sample_seconds,
             },
-            encoder: WebEncoder::new(encoder),
+            encoder: WebEncoder::new(encoder, eight_bit_frames.clone()),
             sink: FileSink(sink),
             checkpoints: WebCheckpoints(checkpoints),
             control: &control,
             progress: &progress,
         };
         let outcome = match filters {
-            Filters::Gpu(device) => job.run(device.backend()).await,
+            Filters::Gpu(device) => {
+                let mut backend = device.backend();
+                backend.narrow_to_eight_bit_when(eight_bit_frames);
+                job.run(backend).await
+            }
             Filters::Cpu => job.run(CpuBackend::new()).await,
         };
         self.check_source()?;

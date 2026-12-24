@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use temperline_colour::ColourTable;
 use temperline_gpu::{EngineError, FilterBackend};
 use wgpu::TextureFormat;
@@ -9,7 +12,6 @@ use crate::image::WgpuImage;
 use crate::kernel::Kernel;
 use crate::readback::StagingPool;
 use crate::recorder::{Parameters, Recorder};
-use crate::search::SearchBatch;
 use crate::{AdapterKind, WgpuBackend};
 
 const TABLE_SIZE: usize = 33;
@@ -21,6 +23,10 @@ impl WgpuBackend {
 
     pub fn from_device(device: wgpu::Device, queue: wgpu::Queue) -> Self {
         Self::with(Gpu::new(device, queue))
+    }
+
+    pub fn narrow_to_eight_bit_when(&mut self, wanted: Arc<AtomicBool>) {
+        self.eight_bit_output = wanted;
     }
 
     pub fn adapter_name(&self) -> &str {
@@ -41,7 +47,7 @@ impl WgpuBackend {
             dummy,
             table,
             next_image: 2,
-            searches: SearchBatch::default(),
+            eight_bit_output: Arc::default(),
             gpu,
         };
         backend.set_colour_table(&ColourTable::identity());
@@ -61,13 +67,11 @@ impl WgpuBackend {
         values: &Parameters,
         targets: &[&WgpuImage],
     ) {
-        self.run_searches();
         self.recorder
             .run(&self.gpu, kernel, inputs, values, targets);
     }
 
     pub(crate) fn submit(&mut self) -> Option<wgpu::SubmissionIndex> {
-        self.run_searches();
         self.recorder.flush(&self.gpu)
     }
 }

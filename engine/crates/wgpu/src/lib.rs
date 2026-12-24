@@ -7,18 +7,20 @@ mod kernel;
 mod pipelines;
 mod readback;
 mod recorder;
-mod search;
 mod setup;
+mod vectors;
 mod wait;
 
 pub use device::AdapterKind;
 pub use image::WgpuImage;
 pub use readback::WgpuPending;
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use device::Gpu;
 use readback::StagingPool;
 use recorder::Recorder;
-use search::SearchBatch;
 
 pub struct WgpuBackend {
     gpu: Gpu,
@@ -27,5 +29,5 @@ pub struct WgpuBackend {
     dummy: WgpuImage,
     table: WgpuImage,
     next_image: u64,
-    searches: SearchBatch,
+    eight_bit_output: Arc<AtomicBool>,
 }

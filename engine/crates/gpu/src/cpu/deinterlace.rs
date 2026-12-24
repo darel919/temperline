@@ -101,31 +101,3 @@ fn cubic(lines: &Lines<'_>, x: isize) -> F4 {
         / F4::splat(16.0);
     value.max(upper.min(lower)).min(upper.max(lower))
 }
-
-pub(super) fn smooth_vertical(source: &CpuImage, target: &mut CpuImage) {
-    target.render(|y, out| {
-        let y = y as isize;
-        let (above, centre, below) = (
-            source.clamped_row(y - 1),
-            source.clamped_row(y),
-            source.clamped_row(y + 1),
-        );
-        store(out, |x| {
-            let x = x as isize;
-            (load(centre, x) * F4::splat(2.0) + load(above, x) + load(below, x)) * F4::splat(0.25)
-        });
-    });
-}
-
-pub(super) fn downsample(source: &CpuImage, target: &mut CpuImage) {
-    target.render(|y, out| {
-        let y = y as isize * 2;
-        let (top, bottom) = (source.clamped_row(y), source.clamped_row(y + 1));
-        store(out, |x| {
-            let x = x as isize * 2;
-            let pick = |line: &[f32], start| F4::gather(line, indices(start, 2, line.len()));
-            (pick(top, x) + pick(top, x + 1) + pick(bottom, x) + pick(bottom, x + 1))
-                * F4::splat(0.25)
-        });
-    });
-}

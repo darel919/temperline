@@ -3,6 +3,7 @@
 import { useWorkspaceContext } from '~/workspace/context'
 import { notify } from '~/feedback/notices'
 import { messageOf } from '~/feedback/messageOf'
+import AppIcon from '~/components/common/AppIcon.vue'
 
 const { folder } = useWorkspaceContext()
 
@@ -27,33 +28,39 @@ async function forget(): Promise<void> {
   <div class="folder-picker">
     <p v-if="!folder.supported" class="muted">This browser can't pick a folder, so converted files download instead.</p>
     <template v-else>
-      <p class="folder-picker__name">
-        <span class="muted">Folder:</span>
-        {{ folder.name.value ?? 'None chosen' }}
-      </p>
-      <div class="folder-picker__actions">
-        <button type="button" class="btn" @click="choose">
-          {{ folder.name.value ? 'Change folder' : 'Choose folder' }}
-        </button>
-        <button v-if="folder.name.value" type="button" class="btn" @click="forget">Forget folder</button>
-      </div>
+      <button type="button" class="btn folder-picker__choose" @click="choose">
+        <span class="folder-picker__name">{{ folder.name.value ?? 'Choose folder' }}</span>
+        <span v-if="folder.name.value" class="sr-only">, change folder</span>
+      </button>
+      <button
+        v-if="folder.name.value"
+        type="button"
+        class="btn btn--quiet btn--icon"
+        aria-label="Forget folder"
+        @click="forget"
+      >
+        <AppIcon name="close" />
+      </button>
     </template>
   </div>
 </template>
 
 <style scoped>
 .folder-picker {
-  display: grid;
-  gap: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.folder-picker__choose {
+  min-width: 0;
+  max-width: 16rem;
 }
 
 .folder-picker__name {
-  overflow-wrap: anywhere;
-}
-
-.folder-picker__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

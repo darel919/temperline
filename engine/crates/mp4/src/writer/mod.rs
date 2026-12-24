@@ -2,6 +2,7 @@
 
 mod audio;
 mod bytes;
+mod date;
 pub(crate) mod entries;
 mod moov;
 mod sink;
@@ -33,6 +34,7 @@ pub struct MovieWriter<S: Sink> {
     sink: S,
     video: VideoState,
     audio: Option<AudioState>,
+    audio_end: Option<Rational>,
     recorded: Option<i64>,
     queue: VecDeque<AudioPacket>,
     queued: usize,
@@ -65,6 +67,7 @@ impl<S: Sink> MovieWriter<S> {
             sink,
             video,
             audio,
+            audio_end: None,
             recorded,
             queue,
             queued: 0,
@@ -108,6 +111,10 @@ impl<S: Sink> MovieWriter<S> {
         Ok(())
     }
 
+    pub fn end_audio_at(&mut self, time: Rational) {
+        self.audio_end = Some(time);
+    }
+
     pub fn finish(mut self) -> Result<S, WriteError> {
         self.ready()?;
         self.drain_audio(None)?;
@@ -117,7 +124,12 @@ impl<S: Sink> MovieWriter<S> {
         }
         let size = self.position - self.mdat;
         self.sink.write_at(self.mdat + 8, &size.to_be_bytes())?;
-        let movie = moov::movie(&self.video, self.audio.as_ref(), self.recorded);
+        let movie = moov::movie(
+            &self.video,
+            self.audio.as_ref(),
+            self.audio_end,
+            self.recorded,
+        );
         self.sink.write_at(self.position, &movie)?;
         Ok(self.sink)
     }

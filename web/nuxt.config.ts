@@ -16,8 +16,8 @@ export default defineNuxtConfig({
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
         { name: 'description', content: 'Converts interlaced MPEG-2 camcorder footage to smooth progressive video. Your footage stays on this device.' },
-        { name: 'theme-color', content: '#0b6e6e', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#14292a', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#fbfaf8', media: '(prefers-color-scheme: light)' },
+        { name: 'theme-color', content: '#151719', media: '(prefers-color-scheme: dark)' },
       ],
       link: [
         { rel: 'manifest', href: '/manifest.webmanifest' },

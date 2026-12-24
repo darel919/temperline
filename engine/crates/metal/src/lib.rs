@@ -5,10 +5,12 @@ mod backend;
 mod commands;
 mod device;
 mod filters;
+mod fusion;
 mod image;
 mod kernel;
 mod output;
 mod parameters;
+mod scaling;
 
 pub use backend::MetalBackend;
 pub use image::MetalImage;

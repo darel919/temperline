@@ -23,7 +23,8 @@ watch(
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
       element.showModal()
       await nextTick()
-      element.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+      element.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+      element.querySelector('.app-dialog__inner')?.scrollTo(0, 0)
     } else if (!open && element.open) {
       element.close()
     }
@@ -68,14 +69,15 @@ function onCancel(event: Event): void {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-large);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 0.25);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.4);
+  overscroll-behavior: contain;
 }
 
 .app-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(0 0 0 / 0.6);
 }
 
 .app-dialog--fullscreen {
@@ -101,5 +103,30 @@ function onCancel(event: Event): void {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+.app-dialog[open] {
+  animation: rise 0.2s ease-out;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@media (max-width: 599px) {
+  .app-dialog:not(.app-dialog--fullscreen) {
+    width: 100vw;
+    max-width: none;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-large) var(--radius-large) 0 0;
+  }
+
+  .app-dialog__inner {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
 }
 </style>

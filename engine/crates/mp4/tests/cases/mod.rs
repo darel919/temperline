@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::support::{Encoded, Scratch, audio_bytes, encode, ffmpeg, probe_field};
 use temperline_model::{
-    AudioCodec, AudioPacket, ByteSource, Raster, Rational, ScanType, VideoCodec,
+    AudioCodec, AudioPacket, ByteSource, DisplayShape, Raster, Rational, ScanType, VideoCodec,
 };
 use temperline_mp4::{
     AudioReader, AudioTrack, Expectation, MovieWriter, VideoTrack, probe, verify,
@@ -51,7 +51,7 @@ fn source(scratch: &Scratch, case: &Case) -> Arc<dyn ByteSource> {
     let path = scratch.path("source.vob");
     ffmpeg(
         &format!(
-            "-f lavfi -i testsrc2=size={size}:rate={rate} -f lavfi -i sine=sample_rate={} -t 2 -c:v mpeg2video -vf setfield=tff -flags +ildct+ilme -bf 2 -b:v 4M -ac {} {} -f vob",
+            "-f lavfi -i testsrc2=size={size}:rate={rate} -f lavfi -i sine=sample_rate={} -t 2 -c:v mpeg2video -vf setfield=tff -flags +ildct+ilme -bf 2 -b:v 4M -aspect 16:9 -ac {} {} -f vob",
             case.sample_rate, case.channels, case.audio
         ),
         &path,
@@ -122,7 +122,10 @@ fn check_streams(output: &Path, case: &Case, frames: u32) {
         "{}: primaries {shown}",
         case.name
     );
-    let audio = probe_field(output, "a", "channels,sample_rate");
+    let audio = probe_field(output, "a", "channels,sample_rate,channel_layout");
+    if case.channels == 6 {
+        assert!(audio.contains("channel_layout=5.1"), "{audio}");
+    }
     assert!(
         audio.contains(&format!("channels={}", case.channels)),
         "{audio}"
@@ -150,6 +153,8 @@ fn round_trip(case: &Case) {
         }
     );
     assert_eq!(info.scan, ScanType::TopFirst);
+    assert_eq!(info.shape, DisplayShape::SixteenByNine);
+    assert!((info.duration.seconds() - 2.0).abs() < 0.1);
     let audio = info.audio.unwrap();
     assert_eq!(
         (audio.codec, audio.channels, audio.sample_rate),
@@ -202,6 +207,8 @@ fn round_trip(case: &Case) {
     };
     let bytes = std::fs::read(&output).unwrap();
     verify(&bytes, &expectation).unwrap();
+    let date = b"date2001-09-09T01:46:40Z";
+    assert!(bytes.windows(date.len()).any(|window| window == date));
     if u16::try_from(case.sample_rate).is_err() {
         let exact = [&b"srat\0\0\0\0"[..], &case.sample_rate.to_be_bytes()].concat();
         assert!(bytes.windows(exact.len()).any(|window| window == exact));
@@ -239,6 +246,21 @@ fn pal_hevc_with_ac3() {
         "-c:a ac3 -b:a 192k",
         AudioCodec::Ac3,
     ));
+}
+
+#[test]
+fn pal_h264_with_ac3_surround_and_mono() {
+    for (name, channels) in [("ac3-surround", 6), ("ac3-mono", 1)] {
+        let mut case = case(
+            name,
+            VideoCodec::H264,
+            true,
+            "-c:a ac3 -b:a 448k",
+            AudioCodec::Ac3,
+        );
+        case.channels = channels;
+        round_trip(&case);
+    }
 }
 
 #[test]

@@ -63,3 +63,55 @@ pub(crate) fn unpack(data: &[u8], info: AudioInfo) -> Vec<u8> {
     }
     output
 }
+
+#[cfg(test)]
+mod tests {
+    use temperline_model::{AudioCodec, AudioInfo};
+
+    use super::unpack;
+
+    fn pack(samples: &[u32], bits: u16) -> Vec<u8> {
+        let mut packed: Vec<u8> = samples
+            .iter()
+            .flat_map(|sample| [(sample >> 16) as u8, (sample >> 8) as u8])
+            .collect();
+        if bits == 24 {
+            packed.extend(samples.iter().map(|&sample| sample as u8));
+        } else {
+            packed.extend(
+                samples
+                    .chunks(2)
+                    .map(|pair| (pair[0] as u8 & 0xF0) | (pair[1] as u8 >> 4 & 0x0F)),
+            );
+        }
+        packed
+    }
+
+    #[test]
+    fn large_sample_groups_keep_every_bit() {
+        for channels in [1u16, 2, 4, 6, 8] {
+            for bits in [20u16, 24] {
+                let mask = if bits == 24 { 0x00FF_FFFF } else { 0x00FF_FFF0 };
+                let group: u32 = if channels == 1 { 2 } else { 4 };
+                let samples: Vec<u32> = (0..group * u32::from(channels))
+                    .map(|index| (0x0012_3456 + index * 0x000A_1B30) & mask)
+                    .collect();
+                let data: Vec<u8> = samples
+                    .chunks(group as usize)
+                    .flat_map(|chunk| pack(chunk, bits))
+                    .collect();
+                let info = AudioInfo {
+                    codec: AudioCodec::Lpcm,
+                    sample_rate: 48_000,
+                    channels,
+                    bits_per_sample: bits,
+                };
+                let expected: Vec<u8> = samples
+                    .iter()
+                    .flat_map(|&sample| [sample as u8, (sample >> 8) as u8, (sample >> 16) as u8])
+                    .collect();
+                assert_eq!(unpack(&data, info), expected, "{channels} x {bits}");
+            }
+        }
+    }
+}

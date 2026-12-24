@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
-import { useId } from 'vue'
+import InfoTip from '~/components/common/InfoTip.vue'
 
 defineProps<{
   modelValue: boolean
@@ -9,23 +9,18 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
-
-const descriptionId = useId()
 </script>
 
 <template>
   <div class="switch-field">
-    <div class="switch-field__text">
-      <span class="switch-field__label">{{ label }}</span>
-      <span v-if="description" :id="descriptionId" class="muted switch-field__description">{{ description }}</span>
-    </div>
+    <slot name="label"><span class="switch-field__label">{{ label }}</span></slot>
+    <InfoTip v-if="description" :about="label" :text="description" />
     <button
       type="button"
       role="switch"
       class="switch"
       :aria-checked="modelValue"
       :aria-label="label"
-      :aria-describedby="description ? descriptionId : undefined"
       @click="emit('update:modelValue', !modelValue)"
     >
       <span class="switch__thumb" />
@@ -37,29 +32,24 @@ const descriptionId = useId()
 .switch-field {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  min-height: 2.75rem;
+  gap: 0.25rem;
+  min-height: var(--target);
 }
 
-.switch-field__text {
-  display: grid;
-  gap: 0.15rem;
+.switch-field > :first-child {
+  flex: 1;
+  min-width: 0;
 }
 
 .switch-field__label {
-  font-weight: 600;
-}
-
-.switch-field__description {
-  font-size: 0.875rem;
+  font-weight: 650;
 }
 
 .switch {
   position: relative;
   flex: none;
   width: 3.25rem;
-  height: 2.75rem;
+  height: var(--target);
   padding: 0;
   border: 0;
   background: none;
@@ -70,18 +60,18 @@ const descriptionId = useId()
   content: '';
   position: absolute;
   top: 50%;
-  left: 0;
   right: 0;
+  left: 0;
   height: 1.6rem;
-  transform: translateY(-50%);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--surface-raised);
-  border: 1px solid var(--border);
+  transform: translateY(-50%);
 }
 
 .switch[aria-checked='true']::before {
-  background: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--fill);
+  background: var(--fill);
 }
 
 .switch__thumb {
@@ -90,14 +80,14 @@ const descriptionId = useId()
   left: 0.2rem;
   width: 1.2rem;
   height: 1.2rem;
-  transform: translateY(-50%);
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--text-muted);
+  transform: translateY(-50%);
   transition: transform 0.15s ease;
 }
 
 .switch[aria-checked='true'] .switch__thumb {
-  transform: translate(1.4rem, -50%);
-  background: var(--accent-text);
+  background: var(--fill-text);
+  transform: translate(1.65rem, -50%);
 }
 </style>

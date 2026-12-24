@@ -26,6 +26,13 @@ impl AudioReader {
         Ok(Self::with_origin(source, origin))
     }
 
+    pub fn seeking(source: Arc<dyn ByteSource>, position: u64) -> Result<Self, MediaError> {
+        let origin = probe::origin(&source)?;
+        let mut reader = Self::with_origin(source.clone(), origin);
+        reader.demuxer = ProgramStream::new(source, position);
+        Ok(reader)
+    }
+
     pub(crate) fn with_origin(source: Arc<dyn ByteSource>, origin: i64) -> Self {
         Self {
             demuxer: ProgramStream::new(source, 0),

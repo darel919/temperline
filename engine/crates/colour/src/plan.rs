@@ -40,6 +40,10 @@ impl ColourPlan {
         Self { shots }
     }
 
+    pub fn shots(&self) -> &[PlannedShot] {
+        &self.shots
+    }
+
     pub fn values_at(&self, time: f64) -> ColourValues {
         let Some((first, rest)) = self.shots.split_first() else {
             return ColourValues::default();

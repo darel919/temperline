@@ -286,7 +286,8 @@ impl<E: Encoder, S: Sink> Muxer<E, S> {
     }
 
     pub(crate) fn finish(self) -> Result<(S, Expectation, EncoderInfo), CoreError> {
-        let writer = self.writer.ok_or(CoreError::NoFrames)?;
+        let mut writer = self.writer.ok_or(CoreError::NoFrames)?;
+        writer.end_audio_at(self.expectation.duration);
         let sink = writer.finish()?;
         let expectation = Expectation {
             audio_channels: self.audio_channels,

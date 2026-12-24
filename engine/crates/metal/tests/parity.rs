@@ -4,16 +4,14 @@
 #[path = "../../wgpu/tests/support/mod.rs"]
 mod support;
 
-use std::path::PathBuf;
-
-use support::{Case, block_on, case, engine, frames, render, upscaled};
+use support::{Case, SOURCE, block_on, case, engine, frames, render, upscaled};
 use temperline_gpu::{CpuBackend, DetailLevel, EngineError};
 use temperline_metal::MetalBackend;
-use temperline_model::{OutputFrame, ScanType, VideoFrame};
+use temperline_model::{OutputFrame, Plane, Raster, ScanType, VideoFrame};
 
 const COUNT: usize = 12;
 
-fn cases() -> [Case; 8] {
+fn cases() -> [Case; 9] {
     [
         case("deinterlace", |_| {}),
         case("scaled", upscaled),
@@ -40,11 +38,35 @@ fn cases() -> [Case; 8] {
             c.scan = ScanType::BottomFirst;
             c.ten_bit = true;
         }),
+        case("odd", |c| {
+            c.source = Raster::new(354, 482);
+            c.output = c.source;
+            c.remaster = true;
+        }),
     ]
+}
+
+fn crop(frame: &mut VideoFrame, size: Raster) {
+    let cut = |plane: &mut Plane, width: usize, height: usize| {
+        plane.samples = plane
+            .samples
+            .chunks(plane.width)
+            .take(height)
+            .flat_map(|line| line[..width].to_vec())
+            .collect();
+        (plane.width, plane.height) = (width, height);
+    };
+    cut(&mut frame.luma, size.width, size.height);
+    cut(&mut frame.cb, size.width / 2, size.height / 2);
+    cut(&mut frame.cr, size.width / 2, size.height / 2);
 }
 
 fn input(case: &Case) -> Vec<VideoFrame> {
     let mut input = frames(COUNT);
+    let size = case.configuration.source;
+    if size != SOURCE {
+        input.iter_mut().for_each(|frame| crop(frame, size));
+    }
     if case.configuration.scan == ScanType::BottomFirst {
         input
             .iter_mut()
@@ -110,36 +132,6 @@ fn matches_the_cpu_backend() -> Result<(), EngineError> {
             case.configuration.ten_bit,
             samples(&found),
             samples(&expected),
-        );
-    }
-    Ok(())
-}
-
-#[test]
-#[ignore = "needs TEMPERLINE_SWIFT_DUMP from tools/swift-engine-dump"]
-fn matches_the_swift_engine() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = PathBuf::from(std::env::var("TEMPERLINE_SWIFT_DUMP")?);
-    for case in cases() {
-        let dump = std::fs::read(directory.join(format!("{}.raw", case.name)))?;
-        let found = metal(&case)?;
-        let mut expected = [Vec::new(), Vec::new()];
-        let mut rest = dump.as_slice();
-        for frame in &found {
-            for (plane, size) in expected
-                .iter_mut()
-                .zip([frame.luma.len(), frame.chroma.len()])
-            {
-                let (head, tail) = rest.split_at_checked(size).ok_or("short dump")?;
-                plane.extend_from_slice(head);
-                rest = tail;
-            }
-        }
-        assert!(rest.is_empty(), "{} has more Swift frames", case.name);
-        check(
-            case.name,
-            case.configuration.ten_bit,
-            samples(&found),
-            expected,
         );
     }
     Ok(())

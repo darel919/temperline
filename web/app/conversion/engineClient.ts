@@ -5,7 +5,7 @@ import { JobSignal } from '~/engine/jobSignal'
 
 type EngineListener = (event: WorkerEvent) => void
 
-const TERMINAL_EVENTS = new Set<WorkerEvent['type']>(['probed', 'previewed', 'done', 'cancelled', 'failed'])
+const TERMINAL_EVENTS = new Set<WorkerEvent['type']>(['probed', 'previewed', 'proxyEnded', 'done', 'cancelled', 'failed'])
 
 const listeners = new Set<EngineListener>()
 const pending = new Set<string>()
@@ -41,14 +41,14 @@ function createWorker(): Worker {
 
 function send(message: EngineMessage): void {
   worker ??= createWorker()
-  if (message.type !== 'release') pending.add(message.id)
+  if (message.type !== 'release' && message.type !== 'stopProxy') pending.add(message.id)
   worker.postMessage(message)
 }
 
 export function postToEngine(request: WorkerRequest): void {
-  if (request.type === 'probe' || request.type === 'preview') {
+  if (request.type === 'probe' || request.type === 'preview' || request.type === 'proxy') {
     send(request)
-  } else if (request.type === 'release') {
+  } else if (request.type === 'release' || request.type === 'stopProxy') {
     if (worker) send(request)
   } else if (request.type === 'convert') {
     if (!crossOriginIsolated) {

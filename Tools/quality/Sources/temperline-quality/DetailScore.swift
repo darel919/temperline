@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineEngine
-import TemperlineMPEG
+import TemperlineMedia
+import TemperlineRust
 
 enum DetailScore {
     private static let frames = 48
 
     private struct Variant {
         var name: String
-        var detail: DetailLevel
+        var detail: RustConfiguration.Detail
         var remaster: Bool
     }
 
@@ -24,7 +24,7 @@ enum DetailScore {
             Variant(name: "remaster-unsharpened", detail: .off, remaster: true),
         ]
         for variant in variants {
-            let output = try render(woven, output: Raster(width: size.width, height: size.height), variant: variant)
+            let output = try render(woven, output: (size.width, size.height), variant: variant)
             let scores = Scores.measure(output, originals)
             print(String(
                 format: "%@ %@  %.3f dB  flicker %.3f  edges %.3f", interlaced.lastPathComponent, variant.name,
@@ -35,32 +35,20 @@ enum DetailScore {
         }
     }
 
-    private static func render(_ pictures: [Picture], output: Raster, variant: Variant) throws -> [Plane] {
+    private static func render(
+        _ pictures: [Picture], output: (width: Int, height: Int), variant: Variant
+    ) throws -> [Plane] {
         guard let first = pictures.first else { return [] }
-        let engine = try VideoEngine(
-            context: MetalContext(),
-            configuration: EngineConfiguration(
-                source: Raster(width: first.luma.width, height: first.luma.height), output: output, scan: .topFirst,
-                tenBit: false, detail: variant.detail, remaster: variant.remaster))
-        var rendered: [RenderedFrame] = []
+        let renderer = try Renderer(
+            RustConfiguration(
+                sourceWidth: first.luma.width, sourceHeight: first.luma.height, outputWidth: output.width,
+                outputHeight: output.height, scan: .topFirst, detail: variant.detail, tenBit: false, draft: false,
+                remaster: variant.remaster))
         var planes: [Plane] = []
-        let drain = {
-            for frame in rendered {
-                try frame.wait()
-                planes.append(lumaPlane(of: frame.pixelBuffer))
-            }
-            rendered = []
-        }
         for (index, picture) in pictures.enumerated() {
-            let frame = VideoFrame(
-                luma: picture.luma, cb: picture.cb, cr: picture.cr, presentationTime: Rational(Int64(index), 25),
-                topFieldFirst: true)
-            rendered += try engine.process(frame, framePeriod: Rational(1, 25))
-            try drain()
+            planes += try renderer.process(picture, index: index).map(lumaPlane)
         }
-        rendered += try engine.finish()
-        try drain()
-        return planes
+        return try planes + renderer.finish().map(lumaPlane)
     }
 
     private static func edgeRatio(_ output: [Plane], _ originals: [Plane]) -> Double {

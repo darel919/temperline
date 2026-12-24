@@ -2,8 +2,6 @@
 
 import AVFoundation
 import Foundation
-import TemperlineEngine
-import TemperlineMPEG
 import Testing
 
 @testable import TemperlineMedia
@@ -53,7 +51,7 @@ struct ConversionTests {
         let recorded = Date(timeIntervalSince1970: 1_344_000_000)
         try FileManager.default.setAttributes([.modificationDate: recorded], ofItemAtPath: source.path)
         let original = try Data(contentsOf: source)
-        let job = ConversionJob(context: try MetalContext())
+        let job = ConversionJob()
         let request = ConversionRequest(
             sources: [source], outputDirectory: directory.appending(path: "out"),
             settings: OutputSettings(format: format))
@@ -75,7 +73,7 @@ struct ConversionTests {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let parts = [try clip(in: directory, name: "M2U00001", seconds: 2), try clip(in: directory, name: "M2U00002", seconds: 1)]
-        let result = try await ConversionJob(context: try MetalContext()).run(
+        let result = try await ConversionJob().run(
             ConversionRequest(sources: parts, outputDirectory: directory.appending(path: "out")))
         #expect(result.frames == 150)
     }
@@ -86,7 +84,7 @@ struct ConversionTests {
         let source = try clip(in: directory, name: "trim")
         var settings = ClipSettings.default
         settings.trim = TrimRange(start: 1, end: 2)
-        let result = try await ConversionJob(context: try MetalContext()).run(
+        let result = try await ConversionJob().run(
             ConversionRequest(sources: [source], outputDirectory: directory.appending(path: "out"), clip: settings))
         #expect(result.frames == 50)
         let asset = AVURLAsset(url: result.output)
@@ -105,7 +103,7 @@ struct ConversionTests {
         let source = try clip(in: directory, name: "steady")
         var settings = ClipSettings.default
         settings.stabilisation = 60
-        let result = try await ConversionJob(context: try MetalContext()).run(
+        let result = try await ConversionJob().run(
             ConversionRequest(sources: [source], outputDirectory: directory.appending(path: "out"), clip: settings))
         #expect(result.frames == 150)
         #expect(try packets(result.output, in: directory) == packets(source, in: directory))
@@ -116,7 +114,7 @@ struct ConversionTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try clip(in: directory, name: "long", seconds: 8)
         let output = directory.appending(path: "out")
-        let job = ConversionJob(context: try MetalContext())
+        let job = ConversionJob()
         let task = Task { try await job.run(ConversionRequest(sources: [source], outputDirectory: output)) }
         while (try? FileManager.default.contentsOfDirectory(atPath: output.path))?.isEmpty ?? true {
             try await Task.sleep(for: .milliseconds(5))
@@ -132,7 +130,7 @@ struct ConversionTests {
         let sources = [try clip(in: directory, name: "one", seconds: 20), try clip(in: directory, name: "two", seconds: 1)]
         let output = directory.appending(path: "out")
         let (events, continuation) = AsyncStream.makeStream(of: BatchEvent.self)
-        let batch = BatchConverter(context: try MetalContext()) { continuation.yield($0) }
+        let batch = BatchConverter { continuation.yield($0) }
         await batch.enqueue(sources.map {
             BatchItem(id: UUID(), request: ConversionRequest(sources: [$0], outputDirectory: output))
         })
@@ -149,7 +147,7 @@ struct ConversionTests {
         let directory = try scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try clip(in: directory, name: "check", seconds: 1)
-        let result = try await ConversionJob(context: try MetalContext()).run(
+        let result = try await ConversionJob().run(
             ConversionRequest(sources: [source], outputDirectory: directory.appending(path: "out")))
         let expectation = OutputExpectation(
             frames: result.frames + 1, duration: Rational(1), size: Raster(width: 1280, height: 720),

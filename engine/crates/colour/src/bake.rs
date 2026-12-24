@@ -76,3 +76,35 @@ fn apply_colour(rgb: Triple, scale: f32) -> Triple {
     lab[2] *= scale;
     gamma_rgb(oklab::to_linear_rgb(lab))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::transform;
+    use crate::values::ColourValues;
+    use crate::vec2::Vec2;
+
+    #[test]
+    fn correcting_the_measured_cast_makes_grey_neutral() {
+        let input = [126.0 / 255.0, 134.0 / 255.0, 123.0 / 255.0];
+        let values = ColourValues {
+            mid_tint: Vec2::new(6.0 / 255.0, -5.0 / 255.0),
+            ..ColourValues::default()
+        };
+        let output = transform(input, &values);
+        assert!((output[1] * 255.0 - 128.0).abs() < 0.5);
+        assert!((output[2] * 255.0 - 128.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn shadow_tint_leaves_displayed_mid_grey_alone() {
+        let grey = [125.5 / 255.0, 128.0 / 255.0, 128.0 / 255.0];
+        let values = ColourValues {
+            shadow_tint: Vec2::new(0.03, -0.03),
+            ..ColourValues::default()
+        };
+        let tinted = transform(grey, &values);
+        let plain = transform(grey, &ColourValues::default());
+        assert!((tinted[1] - plain[1]).abs() < 0.0001);
+        assert!((tinted[2] - plain[2]).abs() < 0.0001);
+    }
+}

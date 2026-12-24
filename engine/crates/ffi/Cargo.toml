@@ -20,3 +20,5 @@ temperline-colour.workspace = true
 temperline-core.workspace = true
 temperline-gpu.workspace = true
 temperline-metal.workspace = true
+temperline-mp4.workspace = true
+temperline-encode.workspace = true

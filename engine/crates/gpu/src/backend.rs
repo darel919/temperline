@@ -30,21 +30,6 @@ pub enum PlaneKind {
     Chroma,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SearchMode {
-    Coarsest,
-    Descend,
-    Refine,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SearchParameters {
-    pub mode: SearchMode,
-    pub integer_steps: u32,
-    pub fractional_steps: u32,
-    pub penalty: f32,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FusionParameters {
     pub parity: usize,
@@ -126,6 +111,8 @@ pub trait FilterBackend {
 
     fn submit(&mut self) {}
 
+    fn write_vectors(&mut self, vectors: &[[f32; 4]], target: &mut Self::Image);
+
     fn upload(&mut self, plane: &Plane, target: &mut Self::Image);
 
     fn spatial_guess(
@@ -136,64 +123,21 @@ pub trait FilterBackend {
         target: &mut Self::Image,
     );
 
-    fn smooth_vertical(&mut self, source: &Self::Image, target: &mut Self::Image);
-
-    fn downsample(&mut self, source: &Self::Image, target: &mut Self::Image);
-
-    fn search_motion(
-        &mut self,
-        current: &Self::Image,
-        reference: &Self::Image,
-        seeds: Option<&Self::Image>,
-        parameters: &SearchParameters,
-        vectors: &mut Self::Image,
-    );
-
-    fn fuse(
-        &mut self,
-        _guess: &Self::Image,
-        _references: &[FusionReference<'_, Self::Image>],
-        _parameters: &FusionParameters,
-        _target: &mut Self::Image,
-    ) {
-    }
-
-    fn comb_check(
-        &mut self,
-        _fused: &Self::Image,
-        _guess: &Self::Image,
-        _parity: usize,
-        _threshold: f32,
-        _target: &mut Self::Image,
-    ) {
-    }
-
     fn deinterlace(
         &mut self,
         input: &FusionInput<'_, Self::Image>,
         parameters: &FusionParameters,
-        scratch: &mut Self::Image,
         target: &mut Self::Image,
-    ) {
-        self.fuse(input.guess, input.references, parameters, scratch);
-        self.comb_check(
-            scratch,
-            input.guess,
-            parameters.parity,
-            parameters.comb_threshold,
-            target,
-        );
-    }
+    );
 
     fn deinterlace_pair(
         &mut self,
         inputs: &[FusionInput<'_, Self::Image>; 2],
         parameters: &FusionParameters,
-        scratch: &mut Self::Image,
         targets: [&mut Self::Image; 2],
     ) {
         for (input, target) in inputs.iter().zip(targets) {
-            self.deinterlace(input, parameters, scratch, target);
+            self.deinterlace(input, parameters, target);
         }
     }
 

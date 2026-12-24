@@ -47,7 +47,7 @@ function formatBytes(bytes: number): string {
         </tbody>
       </table>
     </div>
-    <div class="actions">
+    <div class="dialog-actions">
       <button type="button" class="btn btn--primary" data-autofocus @click="closePanel">Close</button>
     </div>
   </AppDialog>
@@ -77,10 +77,5 @@ td {
 
 .address {
   overflow-wrap: anywhere;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

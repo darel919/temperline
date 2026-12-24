@@ -26,12 +26,15 @@ export interface EncodedChunk {
   keyframe: boolean
 }
 
-export type EncoderCommand =
-  | { type: 'connect'; mailbox: SharedArrayBuffer }
+export type EncoderTask =
   | { type: 'configure'; setup: EncoderSetup }
   | { type: 'encode'; luma: Uint8Array; chroma: Uint8Array; timestamp: number }
   | { type: 'finish' }
   | { type: 'more' }
+
+export type EncoderRequest = EncoderTask & { slot: number }
+
+export type EncoderCommand = EncoderRequest | { type: 'connect'; mailboxes: SharedArrayBuffer[] }
 
 export interface ReplyHeader {
   error?: string
@@ -41,7 +44,8 @@ export interface ReplyHeader {
   more: boolean
 }
 
-export const MAILBOX_BYTES = 16 * 1024 * 1024
+export const MAILBOX_COUNT = 4
+export const MAILBOX_BYTES = 4 * 1024 * 1024
 export const STATE_SLOT = 0
 export const HEADER_SLOT = 1
 export const PREFIX_BYTES = 8

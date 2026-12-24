@@ -35,7 +35,7 @@ function cancel(): void {
         <input v-model="remember" type="checkbox" />
         <span>I understand. Don't show this again on this device.</span>
       </label>
-      <div class="actions">
+      <div class="dialog-actions">
         <button type="button" class="btn" @click="cancel">Go back</button>
         <button type="button" class="btn btn--primary" data-autofocus @click="proceed">Convert on the processor</button>
       </div>
@@ -81,12 +81,5 @@ function cancel(): void {
   width: 1.4rem;
   height: 1.4rem;
   margin: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.6rem;
 }
 </style>

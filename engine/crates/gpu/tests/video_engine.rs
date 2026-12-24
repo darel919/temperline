@@ -123,6 +123,27 @@ fn ten_bit_output_holds_ten_bit_codes_in_the_high_bits() -> Result<(), EngineErr
 }
 
 #[test]
+fn output_does_not_depend_on_where_decoding_started() -> Result<(), EngineError> {
+    let input = chart(Raster::new(352, 480), 20, 3);
+    let settings = EngineConfiguration {
+        remaster: true,
+        ..small(ScanType::TopFirst)
+    };
+    let whole = run(&input, settings)?;
+    let resumed = run(&input[4..], settings)?;
+    let settled = |frames: &[OutputFrame]| {
+        let from = Rational::new(20, 50);
+        frames
+            .iter()
+            .filter(|frame| frame.time >= from)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(settled(&resumed), settled(&whole));
+    Ok(())
+}
+
+#[test]
 fn mismatched_frames_and_sizes_are_rejected() -> Result<(), EngineError> {
     let mut engine = engine(small(ScanType::TopFirst))?;
     let wrong = chart(PAL, 1, 0);

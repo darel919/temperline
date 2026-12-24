@@ -3557,6 +3557,22 @@
         }
       }
     },
+    "This file couldn't be read. Check that its drive or card is still connected." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file couldn't be read. Check that its drive or card is still connected."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berkas ini tidak dapat dibaca. Pastikan drive atau kartunya masih terhubung."
+          }
+        }
+      }
+    },
     "This file is copy-protected." : {
       "localizations" : {
         "en" : {

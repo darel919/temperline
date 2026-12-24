@@ -13,26 +13,16 @@ struct Residual<'a> {
     field: &'a CpuImage,
     vectors: Option<&'a CpuImage>,
     factor: [f32; 2],
-    spread: [f32; 2],
 }
 
 impl Residual<'_> {
     fn expected(&self, x: F4, y: F4) -> F4 {
-        let taps = |position: F4, axis: usize, length: usize| {
-            [-1.0f32, 0.0, 1.0].map(|tap| {
-                let at = position * F4::splat(self.factor[axis])
-                    + F4::splat(tap / 3.0 * self.spread[axis]);
-                Axis::new(at, length)
-            })
+        let at = |position: F4, axis: usize, length: usize| {
+            Axis::new(position * F4::splat(self.factor[axis]), length)
         };
-        let columns = taps(x, 0, self.estimate.width);
-        let mut expected = F4::zero();
-        for row in &taps(y, 1, self.estimate.height) {
-            for column in &columns {
-                expected = expected + sample(self.estimate, column, row);
-            }
-        }
-        expected / F4::splat(9.0)
+        let columns = at(x, 0, self.estimate.width);
+        let rows = at(y, 1, self.estimate.height);
+        sample(self.estimate, &columns, &rows)
     }
 
     fn at(&self, x: usize, line: usize) -> [F4; 2] {
@@ -76,13 +66,11 @@ pub(super) fn detail_residual(
     parameters: &ResidualParameters,
     residual: &mut CpuImage,
 ) {
-    let factor = [parameters.factor_x, parameters.factor_y];
     let work = Residual {
         estimate,
         field,
         vectors,
-        factor,
-        spread: factor.map(|value| (value * value - 1.0).max(0.0).sqrt()),
+        factor: [parameters.factor_x, parameters.factor_y],
     };
     residual.render(|y, out| {
         let line = (y * 2 + parameters.parity).min(field.height - 1);

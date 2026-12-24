@@ -28,7 +28,7 @@ function formatGigabytes(bytes: number): string {
 
 async function checkFolder(folder: OutputFolder): Promise<boolean> {
   if (!folder.handle.value) {
-    showBlocking('Choose an output folder', ['Pick the folder where converted files should go, or choose Download in the bottom bar.'])
+    showBlocking('Choose an output folder', ['Pick the folder where converted files should go, or set Save to to Download.'])
     return false
   }
   if (await folder.ensureWritable()) return true

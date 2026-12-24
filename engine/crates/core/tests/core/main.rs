@@ -14,6 +14,8 @@ mod corrupt;
 #[cfg(target_os = "macos")]
 mod disk;
 #[cfg(test)]
+mod player;
+#[cfg(test)]
 mod resume;
 #[cfg(test)]
 mod support;

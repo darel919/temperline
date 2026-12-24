@@ -50,6 +50,7 @@ pub struct TlFrameInput {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct TlTime {
     pub numerator: i64,
     pub denominator: i64,
@@ -122,12 +123,7 @@ fn parsed(wanted: &TlConfiguration) -> Result<EngineConfiguration, Failure> {
         TL_SCAN_PROGRESSIVE => ScanType::Progressive,
         _ => return Err(Failure::invalid_argument()),
     };
-    let detail = match wanted.detail {
-        TL_DETAIL_OFF => DetailLevel::Off,
-        TL_DETAIL_NATURAL => DetailLevel::Natural,
-        TL_DETAIL_CRISP => DetailLevel::Crisp,
-        _ => return Err(Failure::invalid_argument()),
-    };
+    let detail = detail_level(wanted.detail)?;
     Ok(EngineConfiguration {
         source: Raster::new(wanted.source_width, wanted.source_height),
         output: Raster::new(wanted.output_width, wanted.output_height),
@@ -137,6 +133,15 @@ fn parsed(wanted: &TlConfiguration) -> Result<EngineConfiguration, Failure> {
         draft: wanted.draft,
         remaster: wanted.remaster,
     })
+}
+
+pub(crate) fn detail_level(code: u32) -> Result<DetailLevel, Failure> {
+    match code {
+        TL_DETAIL_OFF => Ok(DetailLevel::Off),
+        TL_DETAIL_NATURAL => Ok(DetailLevel::Natural),
+        TL_DETAIL_CRISP => Ok(DetailLevel::Crisp),
+        _ => Err(Failure::invalid_argument()),
+    }
 }
 
 fn with_engine(
@@ -227,7 +232,7 @@ pub unsafe extern "C" fn tl_engine_set_stabilisation(
     })
 }
 
-fn time_of(time: Rational) -> TlTime {
+pub(crate) fn time_of(time: Rational) -> TlTime {
     TlTime {
         numerator: time.numerator(),
         denominator: time.denominator(),
@@ -359,6 +364,32 @@ pub unsafe extern "C" fn tl_engine_frame_count(engine: *const TlEngine) -> usize
     count
 }
 
+pub(crate) unsafe fn copy_planes(
+    frame: &OutputFrame,
+    time: *mut TlTime,
+    [(luma, luma_stride), (chroma, chroma_stride)]: [(*mut u8, usize); 2],
+) -> Result<(), Failure> {
+    let row = frame.size.width * if frame.ten_bit { 2 } else { 1 };
+    let planes = [
+        (&frame.luma, luma, luma_stride, frame.size.height),
+        (&frame.chroma, chroma, chroma_stride, frame.size.height / 2),
+    ];
+    for (source, target, stride, rows) in planes {
+        if time.is_null() || target.is_null() || stride < row || source.len() != row * rows {
+            return Err(Failure::invalid_argument());
+        }
+        for (index, line) in source.chunks_exact(row).enumerate() {
+            // SAFETY: `index < rows` and the caller's plane holds `rows` rows of `stride` bytes.
+            unsafe {
+                std::ptr::copy_nonoverlapping(line.as_ptr(), target.add(index * stride), row);
+            }
+        }
+    }
+    // SAFETY: `time` was checked above and the caller promises it is writable.
+    unsafe { time.write(time_of(frame.time)) };
+    Ok(())
+}
+
 #[unsafe(no_mangle)]
 /// # Safety
 /// `engine` must be live, `time` writable, and each plane writable for `stride * rows` bytes.
@@ -378,24 +409,9 @@ pub unsafe extern "C" fn tl_engine_copy_frame(
             .frames
             .get(index)
             .ok_or_else(Failure::invalid_argument)?;
-        let row = frame.size.width * if frame.ten_bit { 2 } else { 1 };
-        let planes = [
-            (&frame.luma, luma, luma_stride, frame.size.height),
-            (&frame.chroma, chroma, chroma_stride, frame.size.height / 2),
-        ];
-        for (source, target, stride, rows) in planes {
-            if time.is_null() || target.is_null() || stride < row || source.len() != row * rows {
-                return Err(Failure::invalid_argument());
-            }
-            for (index, line) in source.chunks_exact(row).enumerate() {
-                // SAFETY: `index < rows` and the caller's plane holds `rows` rows of `stride` bytes.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(line.as_ptr(), target.add(index * stride), row);
-                }
-            }
-        }
-        // SAFETY: `time` was checked above and the caller promises it is writable.
-        unsafe { time.write(time_of(frame.time)) };
+        let planes = [(luma, luma_stride), (chroma, chroma_stride)];
+        // SAFETY: forwarded from this function's contract.
+        unsafe { copy_planes(frame, time, planes) }?;
         Ok(TL_OK)
     })
 }

@@ -1,11 +1,14 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 <script setup lang="ts">
+import AppIcon from '~/components/common/AppIcon.vue'
 import { messageOf } from '~/feedback/messageOf'
 import { notify } from '~/feedback/notices'
+import { useClipIntake } from '~/intake/useClipIntake'
 import type { JobManifest } from '~/jobs/jobManifest'
 import { useWorkspaceContext } from '~/workspace/context'
 
 const workspace = useWorkspaceContext()
+const intake = useClipIntake()
 
 async function discard(job: JobManifest): Promise<void> {
   try {
@@ -23,8 +26,14 @@ async function discard(job: JobManifest): Promise<void> {
     <ul>
       <li v-for="job in workspace.jobs.unfinished.value" :key="job.id">
         <span class="unfinished__name">{{ job.file.name }}</span>
-        <button type="button" class="btn" :aria-label="`Discard unfinished ${job.file.name}`" @click="discard(job)">
-          Discard
+        <button type="button" class="btn" :aria-label="`Choose ${job.file.name} to resume`" @click="intake.choose">Resume</button>
+        <button
+          type="button"
+          class="btn btn--quiet btn--icon"
+          :aria-label="`Discard unfinished ${job.file.name}`"
+          @click="discard(job)"
+        >
+          <AppIcon name="close" />
         </button>
       </li>
     </ul>
@@ -35,15 +44,11 @@ async function discard(job: JobManifest): Promise<void> {
 .unfinished {
   display: grid;
   gap: 0.4rem;
-  margin-bottom: 0.75rem;
-  padding: 0.7rem;
-  border: 1px solid var(--warning);
-  border-radius: var(--radius);
-}
-
-.unfinished h3 {
-  font-size: 0.95rem;
-  font-weight: 650;
+  width: min(48rem, 100%);
+  padding: 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-large);
+  background: var(--surface);
 }
 
 .unfinished ul {
@@ -56,12 +61,15 @@ async function discard(job: JobManifest): Promise<void> {
 
 .unfinished li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.6rem;
+  gap: 0.4rem;
 }
 
 .unfinished__name {
+  flex: 1;
+  min-width: 8rem;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 </style>

@@ -18,7 +18,7 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <section class="section">
+  <section class="dialog-section">
     <h3>Speed test</h3>
     <p class="muted">Converts a built-in {{ BENCHMARK_SECONDS }}-second test pattern on this device. Nothing is uploaded.</p>
     <div>
@@ -29,17 +29,3 @@ const summary = computed(() => {
     <p v-if="summary" role="status">{{ summary }}</p>
   </section>
 </template>
-
-<style scoped>
-.section {
-  display: grid;
-  gap: 0.6rem;
-  padding-top: 0.25rem;
-  border-top: 1px solid var(--border);
-}
-
-.section h3 {
-  font-size: 0.95rem;
-  font-weight: 650;
-}
-</style>

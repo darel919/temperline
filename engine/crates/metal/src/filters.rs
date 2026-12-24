@@ -6,19 +6,17 @@ use objc2_metal::MTLPixelFormat;
 use temperline_colour::ColourTable;
 use temperline_gpu::{
     Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
-    PlaneKind, ResidualParameters, ScaleParameters, SearchMode, SearchParameters, SteadyReference,
-    StoredPlanes, WarpParameters,
+    PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes, WarpParameters,
 };
 use temperline_model::Plane;
 
 use crate::commands::Bind::{self, Read, Write};
+use crate::fusion::REFERENCES;
 use crate::image::{MetalImage, Ring, Shape};
 use crate::kernel::Kernel;
 use crate::parameters::Parameters;
 use crate::{MetalBackend, MetalPending};
 
-const REFERENCES: usize = 6;
-const PAIR: usize = 2;
 const OBSERVATIONS: usize = 7;
 const PIPELINE_DEPTH: usize = 4;
 const LARGEST_SIDE: usize = 16384;
@@ -28,53 +26,19 @@ fn parity(value: usize) -> Parameters {
 }
 
 impl MetalBackend {
-    fn fuse_planes<const PLANES: usize>(
-        &mut self,
-        kernel: Kernel,
-        inputs: [&FusionInput<'_, MetalImage>; PLANES],
-        settings: &FusionParameters,
-        targets: [&mut MetalImage; PLANES],
-    ) {
-        let Some(first) = inputs.first() else {
-            return;
-        };
-        let count = first.references.len().min(REFERENCES);
-        let references = &first.references[..count];
-        let values = Parameters::new()
-            .int(settings.parity as i32)
-            .int(count as i32)
-            .floats(&[
-                settings.plane_scale,
-                settings.block_sigma,
-                settings.local_sigma,
-                settings.spatial_weight,
-                settings.comb_threshold,
-            ])
-            .ints::<REFERENCES>(references.iter().map(|item| item.parity as i32))
-            .slots::<REFERENCES>(references.iter().map(|item| item.weight))
-            .ints::<REFERENCES>(references.iter().map(|item| item.distance));
-        let dummy = self.dummy.clone();
-        let mut binds = [Read(&dummy); 2 * PAIR + PAIR * REFERENCES + REFERENCES];
-        let vectors_at = 2 * PLANES + PLANES * REFERENCES;
-        for (plane, (input, target)) in inputs.iter().zip(&targets).enumerate() {
-            binds[plane] = Read(&input.guess.texture);
-            binds[PLANES + plane] = Write(&target.texture);
-            for slot in 0..REFERENCES {
-                let item = input.references.get(slot);
-                binds[2 * PLANES + slot * PLANES + plane] =
-                    Read(item.map_or(&input.guess.texture, |item| &item.plane.texture));
-            }
-        }
-        for (slot, item) in references.iter().enumerate() {
-            binds[vectors_at + slot] = Read(&item.vectors.texture);
-        }
-        if let Some(grid) = targets.first() {
-            self.dispatch(
-                kernel,
-                &binds[..vectors_at + REFERENCES],
-                values,
-                &grid.texture,
-            );
+    fn stage(&mut self, shape: Shape, bytes: &[u8], target: &mut MetalImage) {
+        let latest = self.commands.latest();
+        let completed = self.commands.completed();
+        let next = target.uploads.advance(
+            &mut self.textures,
+            shape,
+            &target.texture,
+            latest,
+            completed,
+        );
+        match next {
+            Ok(next) if next.write(bytes) => target.texture = next,
+            _ => self.commands.fail(),
         }
     }
 }
@@ -113,20 +77,8 @@ impl FilterBackend for MetalBackend {
     }
 
     fn upload(&mut self, plane: &Plane, target: &mut MetalImage) {
-        let shape = Shape::flat(MTLPixelFormat::R8Unorm, target.width(), target.height()).shared();
-        let latest = self.commands.latest();
-        let completed = self.commands.completed();
-        let next = target.uploads.advance(
-            &mut self.textures,
-            shape,
-            &target.texture,
-            latest,
-            completed,
-        );
-        match next {
-            Ok(next) if next.write(&plane.samples) => target.texture = next,
-            _ => self.commands.fail(),
-        }
+        let shape = Shape::flat(MTLPixelFormat::R8Unorm, target.width(), target.height());
+        self.stage(shape.shared(), &plane.samples, target);
     }
 
     fn spatial_guess(
@@ -144,73 +96,31 @@ impl FilterBackend for MetalBackend {
         self.dispatch(kernel, &binds, parity(field), &target.texture);
     }
 
-    fn smooth_vertical(&mut self, source: &MetalImage, target: &mut MetalImage) {
-        let binds = [Read(&source.texture), Write(&target.texture)];
-        self.dispatch(
-            Kernel::SmoothVertical,
-            &binds,
-            Parameters::new(),
-            &target.texture,
-        );
-    }
-
-    fn downsample(&mut self, source: &MetalImage, target: &mut MetalImage) {
-        let binds = [Read(&source.texture), Write(&target.texture)];
-        self.dispatch(
-            Kernel::Downsample,
-            &binds,
-            Parameters::new(),
-            &target.texture,
-        );
-    }
-
-    fn search_motion(
-        &mut self,
-        current: &MetalImage,
-        reference: &MetalImage,
-        seeds: Option<&MetalImage>,
-        settings: &SearchParameters,
-        vectors: &mut MetalImage,
-    ) {
-        let mode = match settings.mode {
-            SearchMode::Coarsest => 0,
-            SearchMode::Descend => 1,
-            SearchMode::Refine => 2,
-        };
-        let values = Parameters::new()
-            .int(mode)
-            .int(settings.integer_steps as i32)
-            .int(settings.fractional_steps as i32)
-            .float(settings.penalty);
-        let dummy = self.dummy.clone();
-        let binds = [
-            Read(&current.texture),
-            Read(&reference.texture),
-            Read(seeds.map_or(&dummy, |seeds| &seeds.texture)),
-            Write(&vectors.texture),
-        ];
-        self.dispatch(Kernel::Search, &binds, values, &vectors.texture);
+    fn write_vectors(&mut self, vectors: &[[f32; 4]], target: &mut MetalImage) {
+        let shape = Shape::flat(MTLPixelFormat::RGBA32Float, target.width(), target.height());
+        let bytes = vectors.as_flattened();
+        // SAFETY: any `f32` slice may be viewed as its bytes, four per value, for the same lifetime.
+        let bytes =
+            unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), size_of_val(bytes)) };
+        self.stage(shape.shared(), bytes, target);
     }
 
     fn deinterlace(
         &mut self,
         input: &FusionInput<'_, MetalImage>,
         settings: &FusionParameters,
-        _scratch: &mut MetalImage,
         target: &mut MetalImage,
     ) {
-        self.fuse_planes(Kernel::Fuse, [input], settings, [target]);
+        self.fuse_cells(input, settings, target);
     }
 
     fn deinterlace_pair(
         &mut self,
         inputs: &[FusionInput<'_, MetalImage>; 2],
         settings: &FusionParameters,
-        _scratch: &mut MetalImage,
         targets: [&mut MetalImage; 2],
     ) {
-        let [first, second] = inputs;
-        self.fuse_planes(Kernel::FusePair, [first, second], settings, targets);
+        self.fuse_chroma(inputs, settings, targets);
     }
 
     fn calm_colour(
@@ -359,11 +269,7 @@ impl FilterBackend for MetalBackend {
         settings: ScaleParameters,
         target: &mut MetalImage,
     ) {
-        let values = Parameters::new()
-            .floats(&[settings.scale, settings.offset])
-            .int(i32::from(settings.vertical));
-        let binds = [Read(&source.texture), Write(&target.texture)];
-        self.dispatch(Kernel::Resample, &binds, values, &target.texture);
+        self.scale_plane(source, settings, target);
     }
 
     fn warp(&mut self, source: &MetalImage, settings: &WarpParameters, target: &mut MetalImage) {

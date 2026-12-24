@@ -1,17 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use std::ffi::c_void;
-use std::sync::Arc;
 
-use temperline_model::{ByteSource, FrameSource, Plane, VideoFrame};
+use temperline_model::{FrameSource, Plane, VideoFrame};
 use temperline_mpeg::video::{ParallelVideoReader, VideoReader};
 
-use crate::source::{CallbackSource, TlReadAt, TlRelease};
-use crate::status::{Failure, TL_END, TL_OK, guard};
+use crate::source::{Source, TlReadAt, TlRelease, TlSource, adopt};
+use crate::status::{Failure, TL_END, TL_OK, TL_READ_FAILED, guard};
 
 pub struct TlVideoReader {
     source: Box<dyn FrameSource>,
     frame: Option<VideoFrame>,
+    watched: Source,
+    failed: Option<String>,
+}
+
+fn checked<T>(
+    watched: &Source,
+    failed: &mut Option<String>,
+    result: Result<T, temperline_model::MediaError>,
+) -> Result<T, Failure> {
+    if failed.is_none() {
+        *failed = watched.take_failure();
+    }
+    match failed {
+        Some(message) => Err(Failure::new(TL_READ_FAILED, message.clone())),
+        None => Ok(result?),
+    }
 }
 
 #[repr(C)]
@@ -43,34 +58,32 @@ pub unsafe extern "C" fn tl_video_open(
     out: *mut *mut TlVideoReader,
 ) -> i32 {
     guard(|| {
-        let Some(read) = read else {
-            if let Some(release) = release {
-                // SAFETY: ownership of the context passed to this call, which releases it once.
-                unsafe { release(context) };
-            }
-            return Err(Failure::invalid_argument());
-        };
-        let source: Arc<dyn ByteSource> = Arc::new(CallbackSource {
+        let watched = adopt(TlSource {
             context,
             length,
             read,
             release,
         });
-        if out.is_null() {
+        if read.is_none() || out.is_null() {
             return Err(Failure::invalid_argument());
         }
         let origin = has_origin.then_some(origin);
-        let source: Box<dyn FrameSource> = if position == 0 {
+        let shared = watched.clone();
+        let opened = if position == 0 {
             let threads = std::thread::available_parallelism().map_or(1, usize::from);
-            Box::new(ParallelVideoReader::starting_at(
-                source, 0, origin, threads,
-            )?)
+            ParallelVideoReader::starting_at(shared, 0, origin, threads)
+                .map(|reader| Box::new(reader) as Box<dyn FrameSource>)
         } else {
-            Box::new(VideoReader::starting_at(source, position, origin)?)
+            VideoReader::starting_at(shared, position, origin)
+                .map(|reader| Box::new(reader) as Box<dyn FrameSource>)
         };
+        let mut failed = None;
+        let source = checked(&watched, &mut failed, opened)?;
         let reader = Box::new(TlVideoReader {
             source,
             frame: None,
+            watched,
+            failed,
         });
         // SAFETY: `out` was checked and the caller promises it is writable.
         unsafe { out.write(Box::into_raw(reader)) };
@@ -88,7 +101,9 @@ pub unsafe extern "C" fn tl_video_next(reader: *mut TlVideoReader, info: *mut Tl
         if info.is_null() {
             return Err(Failure::invalid_argument());
         }
-        reader.frame = reader.source.next_frame()?;
+        reader.frame = None;
+        let next = reader.source.next_frame();
+        reader.frame = checked(&reader.watched, &mut reader.failed, next)?;
         let Some(frame) = &reader.frame else {
             return Ok(TL_END);
         };

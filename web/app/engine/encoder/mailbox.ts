@@ -19,6 +19,10 @@ export class Mailbox {
     Atomics.store(this.slots, STATE_SLOT, 0)
   }
 
+  ready(): boolean {
+    return Atomics.load(this.slots, STATE_SLOT) === 1
+  }
+
   post(header: ReplyHeader, chunks: EncodedChunk[]): void {
     const text = new TextEncoder().encode(JSON.stringify(header))
     this.bytes.set(text, 0)

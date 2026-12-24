@@ -4,9 +4,9 @@ use std::future::Future;
 
 use temperline_colour::ColourTable;
 use temperline_gpu::{
-    Channels, DetailObservation, EngineError, FilterBackend, FusionParameters, FusionReference,
-    PlaneKind, ResidualParameters, ScaleParameters, SearchParameters, SteadyReference,
-    StoredPlanes, WarpParameters,
+    Channels, DetailObservation, EngineError, FilterBackend, FusionInput, FusionParameters,
+    FusionReference, PlaneKind, ResidualParameters, ScaleParameters, SteadyReference, StoredPlanes,
+    WarpParameters,
 };
 use temperline_model::Plane;
 use wgpu::TextureFormat;
@@ -39,12 +39,38 @@ fn fusion_values(
             settings.block_sigma,
             settings.local_sigma,
         ],
-        [settings.spatial_weight, references.len() as f32, 0.0, 0.0],
+        [
+            settings.spatial_weight,
+            references.len() as f32,
+            settings.comb_threshold,
+            0.0,
+        ],
     ]);
     for (slot, item) in values.iter_mut().skip(2).zip(references) {
         *slot = [item.parity as f32, item.distance as f32, item.weight, 0.0];
     }
     values
+}
+
+impl WgpuBackend {
+    fn fuse_plane(
+        &mut self,
+        kernel: Kernel,
+        input: &FusionInput<'_, WgpuImage>,
+        settings: &FusionParameters,
+        target: &WgpuImage,
+    ) {
+        let dummy = self.dummy.clone();
+        let references = &input.references[..input.references.len().min(REFERENCES)];
+        let mut inputs = [&dummy; 1 + 2 * REFERENCES];
+        inputs[0] = input.guess;
+        for (slot, item) in references.iter().enumerate() {
+            inputs[1 + slot] = item.plane;
+            inputs[1 + REFERENCES + slot] = item.vectors;
+        }
+        let values = fusion_values(references, settings);
+        self.run(kernel, &inputs, &values, &[target]);
+    }
 }
 
 impl FilterBackend for WgpuBackend {
@@ -73,6 +99,10 @@ impl FilterBackend for WgpuBackend {
         WgpuBackend::submit(self);
     }
 
+    fn write_vectors(&mut self, vectors: &[[f32; 4]], target: &mut WgpuImage) {
+        self.write_motion(vectors, target);
+    }
+
     fn upload(&mut self, plane: &Plane, target: &mut WgpuImage) {
         self.submit();
         if target.format() != TextureFormat::R8Unorm {
@@ -97,59 +127,24 @@ impl FilterBackend for WgpuBackend {
         self.run(kernel, &[woven], &parity_of(parity), &[target]);
     }
 
-    fn smooth_vertical(&mut self, source: &WgpuImage, target: &mut WgpuImage) {
-        self.run(
-            Kernel::SmoothVertical,
-            &[source],
-            &parameters(&[]),
-            &[target],
-        );
-    }
-
-    fn downsample(&mut self, source: &WgpuImage, target: &mut WgpuImage) {
-        self.run(Kernel::Downsample, &[source], &parameters(&[]), &[target]);
-    }
-
-    fn search_motion(
+    fn deinterlace(
         &mut self,
-        current: &WgpuImage,
-        reference: &WgpuImage,
-        seeds: Option<&WgpuImage>,
-        settings: &SearchParameters,
-        vectors: &mut WgpuImage,
-    ) {
-        self.queue_search(current, reference, seeds, settings, vectors);
-    }
-
-    fn fuse(
-        &mut self,
-        guess: &WgpuImage,
-        references: &[FusionReference<'_, WgpuImage>],
+        input: &FusionInput<'_, WgpuImage>,
         settings: &FusionParameters,
         target: &mut WgpuImage,
     ) {
-        let dummy = self.dummy.clone();
-        let references = &references[..references.len().min(REFERENCES)];
-        let mut inputs = [&dummy; 1 + 2 * REFERENCES];
-        inputs[0] = guess;
-        for (slot, item) in references.iter().enumerate() {
-            inputs[1 + slot] = item.plane;
-            inputs[1 + REFERENCES + slot] = item.vectors;
-        }
-        let values = fusion_values(references, settings);
-        self.run(Kernel::Fuse, &inputs, &values, &[target]);
+        self.fuse_plane(Kernel::Cells, input, settings, target);
     }
 
-    fn comb_check(
+    fn deinterlace_pair(
         &mut self,
-        fused: &WgpuImage,
-        guess: &WgpuImage,
-        parity: usize,
-        threshold: f32,
-        target: &mut WgpuImage,
+        inputs: &[FusionInput<'_, WgpuImage>; 2],
+        settings: &FusionParameters,
+        targets: [&mut WgpuImage; 2],
     ) {
-        let values = parameters(&[[parity as f32, threshold, 0.0, 0.0]]);
-        self.run(Kernel::CombCheck, &[fused, guess], &values, &[target]);
+        for (input, target) in inputs.iter().zip(targets) {
+            self.fuse_plane(Kernel::CellChroma, input, settings, target);
+        }
     }
 
     fn calm_colour(

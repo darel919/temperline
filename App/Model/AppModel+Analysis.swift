@@ -3,7 +3,6 @@
 import AppKit
 import Foundation
 import TemperlineMedia
-import TemperlineMPEG
 
 extension AppModel {
     func beginAnalysis(of id: UUID) {
@@ -23,11 +22,9 @@ extension AppModel {
             }
             var extra = 0.0
             if analysis != nil, !parts.isEmpty {
-                extra = await Task.detached(priority: .utility) { () -> Double in
-                    parts.reduce(0.0) { total, part in
-                        total + ((try? MediaFile(url: part))?.info.duration.seconds ?? 0)
-                    }
-                }.value
+                for part in parts {
+                    extra += (try? await ClipInfo.probe(part))?.duration.seconds ?? 0
+                }
             }
             guard !Task.isCancelled else { return }
             self.finishAnalysis(id: id, analysis: analysis, failure: failure, partDuration: extra)

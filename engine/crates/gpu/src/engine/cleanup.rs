@@ -46,7 +46,7 @@ impl<I> ColourCleanup<I> {
             .iter()
             .zip(vectors)
             .map(|(reference, vectors)| SteadyReference {
-                planes: reference.layer.set.refs(),
+                planes: reference.planes,
                 vectors: *vectors,
                 parity: reference.parity,
                 weight: distance_weight(reference.distance),

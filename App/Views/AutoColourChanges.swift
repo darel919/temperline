@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import SwiftUI
-import TemperlineAnalysis
+import TemperlineMedia
 
 struct AutoColourChanges: View {
     let changes: [ColourChange]

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { Mailbox } from './mailbox'
-import type { CodecFamily, CodecName, EncodedChunk, EncoderChoice, EncoderCommand, ReplyHeader } from './protocol'
+import { MAILBOX_COUNT, type CodecFamily, type CodecName, type EncodedChunk, type EncoderChoice, type EncoderCommand, type EncoderTask, type ReplyHeader } from './protocol'
 
 export class EncoderBridge {
   choice: EncoderChoice | null = null
-  private readonly mailbox = new Mailbox()
+  private readonly mailboxes = Array.from({ length: MAILBOX_COUNT }, () => new Mailbox())
   private configuration: Uint8Array | undefined
-  private awaiting = false
+  private posted = 0
+  private received = 0
 
   private constructor(
     private readonly worker: Worker,
@@ -21,7 +22,7 @@ export class EncoderBridge {
     await new Promise<void>((resolve, reject) => {
       worker.addEventListener('message', () => resolve(), { once: true })
       worker.addEventListener('error', () => reject(new Error('The video encoder worker did not start.')), { once: true })
-      bridge.send({ type: 'connect', mailbox: bridge.mailbox.buffer })
+      bridge.send({ type: 'connect', mailboxes: bridge.mailboxes.map((mailbox) => mailbox.buffer) })
     })
     return bridge
   }
@@ -34,7 +35,10 @@ export class EncoderBridge {
   }
 
   encode(luma: Uint8Array, chroma: Uint8Array, timestamp: number): EncodedChunk[] {
-    const chunks = this.collect()
+    const chunks: EncodedChunk[] = []
+    while (this.outstanding() === MAILBOX_COUNT || (this.outstanding() > 0 && this.oldest().ready())) {
+      chunks.push(...this.receive().chunks)
+    }
     this.post({ type: 'encode', luma, chroma, timestamp }, [luma.buffer, chroma.buffer])
     return chunks
   }
@@ -55,37 +59,41 @@ export class EncoderBridge {
     this.worker.postMessage(command, transfer as Transferable[])
   }
 
-  private post(command: EncoderCommand, transfer: ArrayBufferLike[] = []): void {
-    this.mailbox.clear()
-    this.send(command, transfer)
-    this.awaiting = true
+  private outstanding(): number {
+    return this.posted - this.received
+  }
+
+  private oldest(): Mailbox {
+    return this.mailboxes[this.received % MAILBOX_COUNT]!
+  }
+
+  private post(task: EncoderTask, transfer: ArrayBufferLike[] = []): void {
+    const slot = this.posted % MAILBOX_COUNT
+    this.mailboxes[slot]!.clear()
+    this.send({ ...task, slot }, transfer)
+    this.posted += 1
   }
 
   private receive(): { header: ReplyHeader; chunks: EncodedChunk[] } {
-    this.awaiting = false
-    const reply = this.mailbox.take()
+    const reply = this.oldest().take()
+    this.received += 1
     if (reply.header.error !== undefined) throw new Error(reply.header.error)
     if (reply.header.choice) this.choice = reply.header.choice
     if (reply.header.description) this.configuration = new Uint8Array(reply.header.description)
     return reply
   }
 
-  private collect(): EncodedChunk[] {
-    if (!this.awaiting) return []
+  private request(task: EncoderTask): EncodedChunk[] {
+    const chunks: EncodedChunk[] = []
+    while (this.outstanding() > 0) chunks.push(...this.receive().chunks)
+    this.post(task)
     let reply = this.receive()
-    const chunks = reply.chunks
+    chunks.push(...reply.chunks)
     while (reply.header.more) {
       this.post({ type: 'more' })
       reply = this.receive()
       chunks.push(...reply.chunks)
     }
-    return chunks
-  }
-
-  private request(command: EncoderCommand): EncodedChunk[] {
-    const chunks = this.collect()
-    this.post(command)
-    chunks.push(...this.collect())
     return chunks
   }
 }

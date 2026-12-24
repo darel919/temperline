@@ -84,7 +84,7 @@ function onHandleKey(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div ref="frame" class="compare" :style="{ aspectRatio: String(aspect) }">
+  <div ref="frame" class="compare" :style="{ aspectRatio: String(aspect), '--aspect': String(aspect) }">
     <canvas ref="beforeCanvas" class="compare__layer" aria-label="Before" role="img" />
     <canvas
       ref="afterCanvas"
@@ -121,10 +121,9 @@ function onHandleKey(event: KeyboardEvent): void {
 <style scoped>
 .compare {
   position: relative;
-  width: 100%;
-  max-height: 100%;
+  width: min(100cqw - 1.5rem, (100cqh - 1.5rem) * var(--aspect));
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: 0.375rem;
   background: #000;
   user-select: none;
 }
@@ -187,12 +186,21 @@ function onHandleKey(event: KeyboardEvent): void {
   position: absolute;
   top: 50%;
   left: 50%;
+  display: grid;
+  place-items: center;
   width: 2.25rem;
   height: 2.25rem;
   transform: translate(-50%, -50%);
-  border: 2px solid #fff;
   border-radius: 50%;
-  background: rgb(0 0 0 / 0.55);
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
+
+.divider__grip::before {
+  content: '‹ ›';
+  color: #111214;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .divider:focus-visible {
