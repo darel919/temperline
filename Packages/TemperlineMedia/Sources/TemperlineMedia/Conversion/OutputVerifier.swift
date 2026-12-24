@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import AVFoundation
-import TemperlineMPEG
 
 struct OutputExpectation: Sendable {
     var frames: Int

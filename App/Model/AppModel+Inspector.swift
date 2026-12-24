@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineAnalysis
 import TemperlineMedia
-import TemperlineMPEG
 
 extension AppModel {
     func setSetting<Value>(
@@ -35,8 +33,7 @@ extension AppModel {
     }
 
     func reasonText(for entry: QueueEntry) -> String? {
-        guard entry.item.settings.autoColour, let plan = entry.analysis?.colour else { return nil }
-        let reason = plan.reason
+        guard entry.item.settings.autoColour, let reason = entry.analysis?.reason else { return nil }
         guard reason.rawValue != 0 else { return nil }
         var phrases: [String] = []
         if reason.contains(.removedGreenTint) { phrases.append(String(localized: "removed a green tint")) }
@@ -70,8 +67,9 @@ extension AppModel {
     }
 
     func outputSizeText(for entry: QueueEntry) -> String {
-        guard let info = entry.info else { return String(localized: "Unknown") }
-        let raster = OutputSizing.size(raster: info.raster, shape: info.shape, setting: outputSettings.size)
+        guard let raster = entry.analysis?.outputSize(for: outputSettings.size) else {
+            return String(localized: "Unknown")
+        }
         return Formatters.raster(raster)
     }
 

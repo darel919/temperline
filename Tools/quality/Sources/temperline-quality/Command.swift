@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
 import TemperlineMedia
-import TemperlineMPEG
+import TemperlineRust
 
 @main
 enum Command {
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         guard let mode = arguments.first else {
-            print("usage: temperline-quality score <60p.y4m>... | speed <60p.y4m> | convert <clip.mpg> <folder> [hevc|h264] | compare <folder> <clip.mpg>... | detail <truth.y4m> <interlaced.y4m> [folder]")
+            print("usage: temperline-quality score <60p.y4m>... | speed <60p.y4m> | convert <clip.mpg> <folder> [hevc|h264] | compare <folder> <clip.mpg>... | detail <truth.y4m> <interlaced.y4m> [folder] | bench <decode|filter|encode|job> <clip.mpg> <folder> [remaster|plain]")
             return
         }
         if mode == "convert", arguments.count > 2 {
@@ -26,6 +24,11 @@ enum Command {
                 truth: URL(filePath: arguments[1]), interlaced: URL(filePath: arguments[2]),
                 dump: arguments.count > 3 ? URL(filePath: arguments[3]) : nil)
         }
+        if mode == "bench", arguments.count > 3, let stage = Bench.Stage(rawValue: arguments[1]) {
+            return try await Bench.run(
+                stage, clip: URL(filePath: arguments[2]), folder: URL(filePath: arguments[3]),
+                remaster: arguments.count > 4 && arguments[4] == "remaster")
+        }
         if mode == "speed", arguments.count > 1 { return try speed(URL(filePath: arguments[1])) }
         for path in arguments.dropFirst() {
             for bottomFirst in [false, true] {
@@ -37,11 +40,12 @@ enum Command {
     static func convert(_ source: URL, into folder: URL, format: VideoFormat) async throws {
         var start = Date.now
         let analysis = try await ClipAnalyzer.analyse(source)
-        print(String(format: "analysis %.2f s, %@, shots %d", Date.now.timeIntervalSince(start), analysis.info.scan.rawValue,
-            analysis.colour.shots.count))
-        print("colour: \(analysis.colour.shots.first?.correction.primary ?? .identity)")
+        print(String(format: "analysis %.2f s, %@", Date.now.timeIntervalSince(start), analysis.info.scan.rawValue))
+        for change in analysis.changes(at: 0, amount: 100) {
+            print(String(format: "colour: %@ %+.1f%%", String(describing: change.kind), change.percent))
+        }
         start = .now
-        let result = try await ConversionJob(context: MetalContext()).run(
+        let result = try await ConversionJob().run(
             ConversionRequest(
                 sources: [source], outputDirectory: folder, settings: OutputSettings(format: format), analysis: analysis))
         let elapsed = Date.now.timeIntervalSince(start)
@@ -60,31 +64,16 @@ enum Command {
 
     static func deinterlace(_ pictures: [Picture], bottomFirst: Bool) throws -> [Plane] {
         guard let first = pictures.first else { return [] }
-        let raster = Raster(width: first.luma.width, height: first.luma.height)
-        let engine = try VideoEngine(
-            context: MetalContext(),
-            configuration: EngineConfiguration(
-                source: raster, output: raster, scan: bottomFirst ? .bottomFirst : .topFirst, tenBit: false,
-                detail: .off))
-        var rendered: [RenderedFrame] = []
+        let renderer = try Renderer(
+            RustConfiguration(
+                sourceWidth: first.luma.width, sourceHeight: first.luma.height, outputWidth: first.luma.width,
+                outputHeight: first.luma.height, scan: bottomFirst ? .bottomFirst : .topFirst, detail: .off,
+                tenBit: false, draft: false, remaster: false))
         var planes: [Plane] = []
-        let drain = {
-            for frame in rendered {
-                try frame.wait()
-                planes.append(lumaPlane(of: frame.pixelBuffer))
-            }
-            rendered = []
-        }
         for (index, picture) in pictures.enumerated() {
-            let frame = VideoFrame(
-                luma: picture.luma, cb: picture.cb, cr: picture.cr, presentationTime: Rational(Int64(index), 25),
-                topFieldFirst: !bottomFirst)
-            rendered += try engine.process(frame, framePeriod: Rational(1, 25))
-            try drain()
+            planes += try renderer.process(picture, index: index).map(lumaPlane)
         }
-        rendered += try engine.finish()
-        try drain()
-        return planes
+        return try planes + renderer.finish().map(lumaPlane)
     }
 
     static func score(_ url: URL, bottomFirst: Bool) throws {
@@ -121,33 +110,17 @@ enum Command {
     static func speed(_ url: URL) throws {
         let woven = interlace(try Y4M.read(url, limit: 64), bottomFirst: false)
         guard let first = woven.first else { return }
-        let source = Raster(width: first.luma.width, height: first.luma.height)
-        let engine = try VideoEngine(
-            context: MetalContext(),
-            configuration: EngineConfiguration(
-                source: source, output: Raster(width: 1280, height: 720), scan: .topFirst, tenBit: true,
-                detail: .natural))
+        let renderer = try Renderer(
+            RustConfiguration(
+                sourceWidth: first.luma.width, sourceHeight: first.luma.height, outputWidth: 1280, outputHeight: 720,
+                scan: .topFirst, detail: .natural, tenBit: true, draft: false, remaster: false))
         let cycle = woven + woven.reversed()
-        let pictures = cycle.enumerated().map { index, picture in
-            VideoFrame(
-                luma: picture.luma, cb: picture.cb, cr: picture.cr, presentationTime: Rational(Int64(index), 25),
-                topFieldFirst: true)
-        }
         let start = Date.now
         var count = 0
-        var pending: [RenderedFrame] = []
         for index in 0..<200 {
-            pending += try engine.process(pictures[index % pictures.count], framePeriod: Rational(1, 25))
-            while pending.count > 4 {
-                try pending.removeFirst().wait()
-                count += 1
-            }
+            count += try renderer.process(cycle[index % cycle.count], index: index).count
         }
-        pending += try engine.finish()
-        for frame in pending {
-            try frame.wait()
-            count += 1
-        }
+        count += try renderer.finish().count
         print(String(format: "engine: %.0f output frames per second", Double(count) / Date.now.timeIntervalSince(start)))
     }
 }

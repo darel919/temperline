@@ -2,17 +2,13 @@
 
 import AppKit
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
 import TemperlineMedia
-import TemperlineMPEG
 
 extension AppModel {
     func convert(_ ids: [UUID]) {
         let chosen = Set(ids)
         let items = entries.filter { chosen.contains($0.id) && ($0.isConvertible || $0.isRepeatable) }
         guard !isConverting, !items.isEmpty else { return }
-        guard ensureMetalContext() != nil else { return }
         if preferences.destinationPath == nil {
             confirmFirstDestination()
             guard preferences.destinationPath != nil else { return }
@@ -25,6 +21,7 @@ extension AppModel {
             return
         }
         items.filter(\.isRepeatable).forEach { retry($0.id) }
+        readFailedIDs.subtract(items.map(\.id))
         isConverting = true
         finishedInRun = 0
         notificationSent = false
@@ -42,9 +39,9 @@ extension AppModel {
     }
 
     func enqueue(_ items: [QueueEntry]) {
-        guard !items.isEmpty, let context = ensureMetalContext() else { return }
+        guard !items.isEmpty else { return }
         if batch == nil {
-            batch = BatchConverter(context: context) { [weak self] event in
+            batch = BatchConverter { [weak self] event in
                 Task { @MainActor in self?.handle(event) }
             }
         }
@@ -162,12 +159,20 @@ extension AppModel {
 
     private func handleFailed(_ id: UUID, _ error: Error) {
         complete(id)
-        if cardMissing, isDirectCardItem(id) {
-            updateEntry(id) { entry in
-                entry.item.status = .paused(.cardRemoved)
-                entry.pauseReason = .cardRemoved
+        if isDirectCardItem(id) {
+            if cardMissing {
+                pauseForCardRemoval(id)
+                return
             }
-            return
+            if SourceLoss.isReadFailure(error) {
+                readFailedIDs.insert(id)
+                if let card = activeCard, let url = entry(id)?.url,
+                    SourceLoss.isInside(url, volume: card.volumeURL), SourceLoss.isGone(url, volume: card.volumeURL)
+                {
+                    volumeUnmounted(card.volumeURL)
+                    return
+                }
+            }
         }
         let message = TemperlineErrors.message(for: error)
         updateEntry(id) { entry in
@@ -178,6 +183,21 @@ extension AppModel {
         recordIssue("conversion \(String(describing: type(of: error)))")
         saveQueueNow()
         checkOutputReachability(failed: id)
+    }
+
+    func pauseReadFailures(on volume: URL) {
+        let lost = entries.filter { readFailedIDs.contains($0.id) && SourceLoss.isInside($0.url, volume: volume) }
+        for entry in lost {
+            readFailedIDs.remove(entry.id)
+            pauseForCardRemoval(entry.id)
+        }
+    }
+
+    private func pauseForCardRemoval(_ id: UUID) {
+        updateEntry(id) { entry in
+            entry.item.status = .paused(.cardRemoved)
+            entry.pauseReason = .cardRemoved
+        }
     }
 
     private func handleCancelled(_ id: UUID) {

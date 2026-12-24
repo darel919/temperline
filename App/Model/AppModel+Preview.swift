@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
 import TemperlineMedia
-import TemperlineMPEG
 
 @MainActor
 final class PreviewSurfaceHolder {
@@ -18,25 +15,12 @@ final class PreviewSurfaceHolder {
 }
 
 extension AppModel {
-    func ensureMetalContext() -> MetalContext? {
-        if let metalContext { return metalContext }
-        do {
-            let context = try MetalContext()
-            metalContext = context
-            return context
-        } catch {
-            present(error)
-            return nil
-        }
-    }
-
     func attachPreview(_ sinks: PreviewSinks) {
-        guard let context = ensureMetalContext() else { return }
         preview = nil
         previewLoadedURL = nil
         previewReduced = false
         preview = PreviewPlayer(
-            context: context, sinks: sinks,
+            sinks: sinks,
             onReduced: { [weak self] reduced in
                 Task { @MainActor in
                     self?.previewReduced = reduced
@@ -74,8 +58,18 @@ extension AppModel {
     func selectionChanged() {
         let selected = selectedEntry?.id
         previewedID = selected
-        Task { await analysisGate.prefer(selected) }
+        prioritise(selection.isEmpty ? [selected].compactMap { $0 } : selectedEntries.map(\.id))
         loadPreviewForSelection()
+    }
+
+    private func prioritise(_ ids: [UUID]) {
+        preferenceTask?.cancel()
+        preferenceTask = Task { [analysisGate, thumbnailGate] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await analysisGate.prefer(ids)
+            await thumbnailGate.prefer(ids)
+        }
     }
 
     func loadPreviewForSelection() {
@@ -95,12 +89,9 @@ extension AppModel {
             playheadSeconds = 0
             return
         }
-        let info = entry.item.settings.applied(to: analysis.info)
         let source = PreviewSource(
-            url: entry.url, info: info, colour: analysis.colour,
-            manual: entry.item.settings.manualAdjustment, size: outputSettings.size,
-            detail: outputSettings.detail, stabilisation: entry.item.settings.stabilisation,
-            remaster: entry.item.settings.remaster, fullQuality: fullQualityPreview)
+            url: entry.url, analysis: analysis, settings: entry.item.settings, size: outputSettings.size,
+            detail: outputSettings.detail, fullQuality: fullQualityPreview)
         do {
             if previewLoadedURL == entry.url {
                 try await preview.update(source)

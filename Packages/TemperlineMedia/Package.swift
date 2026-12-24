@@ -9,12 +9,10 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [.library(name: "TemperlineMedia", targets: ["TemperlineMedia"])],
     dependencies: [
-        .package(path: "../TemperlineMPEG"),
-        .package(path: "../TemperlineAnalysis"),
-        .package(path: "../TemperlineEngine"),
+        .package(path: "../TemperlineRust"),
     ],
     targets: [
-        .target(name: "TemperlineMedia", dependencies: ["TemperlineMPEG", "TemperlineAnalysis", "TemperlineEngine"], swiftSettings: strict),
-        .testTarget(name: "TemperlineMediaTests", dependencies: ["TemperlineMedia", "TemperlineMPEG", "TemperlineAnalysis", "TemperlineEngine"], swiftSettings: strict),
+        .target(name: "TemperlineMedia", dependencies: ["TemperlineRust"], swiftSettings: strict),
+        .testTarget(name: "TemperlineMediaTests", dependencies: ["TemperlineMedia", "TemperlineRust"], swiftSettings: strict),
     ]
 )

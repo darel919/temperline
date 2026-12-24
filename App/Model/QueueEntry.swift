@@ -3,7 +3,6 @@
 import AppKit
 import Foundation
 import TemperlineMedia
-import TemperlineMPEG
 
 enum AnalysisPhase: Equatable {
     case waiting

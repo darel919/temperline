@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineEngine
-import TemperlineMPEG
 
 public struct BatchItem: Sendable, Identifiable {
     public let id: UUID
@@ -38,7 +36,6 @@ public actor BatchConverter {
         var lastFrames = 0
     }
 
-    private let context: MetalContext
     private let events: @Sendable (BatchEvent) -> Void
     private let diskCapacity: @Sendable (URL) -> Int64?
     private var waiting: [BatchItem] = []
@@ -53,11 +50,9 @@ public actor BatchConverter {
     private var memorySource: (any DispatchSourceMemoryPressure)?
 
     public init(
-        context: MetalContext,
         diskCapacity: @escaping @Sendable (URL) -> Int64? = { DiskSpace.available(at: $0) },
         events: @escaping @Sendable (BatchEvent) -> Void
     ) {
-        self.context = context
         self.diskCapacity = diskCapacity
         self.events = events
     }
@@ -101,7 +96,7 @@ public actor BatchConverter {
 
     private func start(_ item: BatchItem) {
         let gate = PauseGate()
-        let job = ConversionJob(context: context, gate: gate)
+        let job = ConversionJob(gate: gate)
         order += 1
         let task = Task { await perform(item, with: job) }
         running[item.id] = Running(

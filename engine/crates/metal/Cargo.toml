@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[package]
+name = "temperline-metal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+temperline-gpu.workspace = true
+temperline-colour.workspace = true
+temperline-model.workspace = true
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-video = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "objc2",
+    "objc2-metal",
+    "CVBuffer",
+    "CVImageBuffer",
+    "CVMetalTexture",
+    "CVMetalTextureCache",
+    "CVPixelBuffer",
+    "CVReturn",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSError",
+    "NSRange",
+    "NSString",
+    "NSValue",
+] }
+objc2-metal = { version = "0.3", default-features = false, features = [
+    "std",
+    "dispatch2",
+    "MTLAllocation",
+    "MTLBuffer",
+    "MTLCommandBuffer",
+    "MTLCommandEncoder",
+    "MTLCommandQueue",
+    "MTLComputeCommandEncoder",
+    "MTLComputePass",
+    "MTLComputePipeline",
+    "MTLDevice",
+    "MTLEvent",
+    "MTLLibrary",
+    "MTLPixelFormat",
+    "MTLResource",
+    "MTLTexture",
+    "MTLTypes",
+] }
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+temperline-analysis.workspace = true

@@ -90,11 +90,11 @@ struct InspectorView: View {
                 "Stabilise",
                 isOn: Binding(
                     get: { entry.item.settings.stabilisation != nil },
-                    set: { model.setSetting(\.stabilisation, to: $0 ? 80 : nil) }))
+                    set: { model.setSetting(\.stabilisation, to: $0 ? ClipSettings.defaultStabilisation : nil) }))
             if let strength = entry.item.settings.stabilisation {
                 SettingSlider(
                     title: String(localized: "Strength"), value: strength,
-                    range: 1...100, defaultValue: 80, display: Formatters.percent
+                    range: 1...100, defaultValue: ClipSettings.defaultStabilisation, display: Formatters.percent
                 ) { model.setSetting(\.stabilisation, to: $0) }
                 Text(
                     model.previewStabilising
@@ -115,8 +115,7 @@ struct InspectorView: View {
             }
             if entry.item.settings.autoColour, let analysis = entry.analysis {
                 AutoColourChanges(
-                    changes: analysis.colour.values(at: model.playheadSeconds)
-                        .changes(amount: entry.item.settings.amount))
+                    changes: analysis.changes(at: model.playheadSeconds, amount: entry.item.settings.amount))
             }
             HStack(spacing: 6) {
                 Toggle("Remaster", isOn: setting(\.remaster))

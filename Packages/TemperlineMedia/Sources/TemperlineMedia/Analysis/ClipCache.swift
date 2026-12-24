@@ -74,7 +74,8 @@ extension ClipCache {
     @concurrent
     public func thumbnail(for source: URL) async -> Data? {
         if let cached = load(.thumbnail, for: source) { return cached }
-        guard let made = ThumbnailMaker.make(for: source) else { return nil }
+        let made = try? await EngineWork.run(qos: .utility) { ThumbnailMaker.make(for: source) }
+        guard let made = made.flatMap({ $0 }) else { return nil }
         try? store(made, for: source, kind: .thumbnail)
         return made
     }

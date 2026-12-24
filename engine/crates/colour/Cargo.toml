@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+[package]
+name = "temperline-colour"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+temperline-model.workspace = true

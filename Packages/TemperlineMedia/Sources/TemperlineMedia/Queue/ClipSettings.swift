@@ -24,6 +24,7 @@ public struct ClipSettings: Codable, Sendable, Equatable, Hashable {
     public var colour: Double
     public var trim: TrimRange?
     public var stabilisation: Double?
+    public static let defaultStabilisation = 15.0
     public var remaster: Bool
 
     public init(

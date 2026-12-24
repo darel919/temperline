@@ -2,10 +2,7 @@
 
 import Foundation
 import Observation
-import TemperlineAnalysis
-import TemperlineEngine
 import TemperlineMedia
-import TemperlineMPEG
 import TemperlineMonitor
 
 @MainActor
@@ -41,7 +38,6 @@ final class AppModel {
         }
     }
 
-    var metalContext: MetalContext?
     var batch: BatchConverter?
     var isConverting = false
     var runningCount = 0
@@ -79,6 +75,7 @@ final class AppModel {
     var cardCopyTask: Task<Void, Never>?
     var cardCopySuspended = false
     var cardMissing = false
+    var readFailedIDs: Set<UUID> = []
     var resumeAfterCard = false
     var directBacklog: [UUID] = []
     var cardSuspendedIDs: Set<UUID> = []
@@ -90,12 +87,14 @@ final class AppModel {
     let updates = UpdateModel()
 
     let analysisGate = AnalysisGate(limit: 2)
+    let thumbnailGate = AnalysisGate(limit: 2)
     let clipCache = ClipCache(directory: AppPaths.support.appendingPathComponent("Clips", isDirectory: true))
     var locations: [UUID: EntryLocation] = [:]
     var analysisTasks: [UUID: Task<Void, Never>] = [:]
     var queueSaveTask: Task<Void, Never>?
     var playheadTask: Task<Void, Never>?
     var previewUpdateTask: Task<Void, Never>?
+    var preferenceTask: Task<Void, Never>?
     var exportedPreviewBusy = false
     var monitorTask: Task<Void, Never>?
     var previewLoadedURL: URL?
@@ -212,8 +211,7 @@ final class AppModel {
     }
 
     var outputRaster: Raster? {
-        guard let info = selectedEntry?.info else { return nil }
-        return OutputSizing.size(raster: info.raster, shape: info.shape, setting: outputSettings.size)
+        selectedEntry?.analysis?.outputSize(for: outputSettings.size)
     }
 
     var outputFrameRate: Double {

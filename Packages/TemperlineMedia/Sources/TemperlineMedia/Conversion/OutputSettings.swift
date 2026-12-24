@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
-import TemperlineMPEG
-
 public enum VideoFormat: String, Sendable, Codable, CaseIterable {
     case hevc
     case h264
+}
+
+public enum SizeSetting: String, Sendable, Codable, CaseIterable {
+    case original
+    case hd720
+    case hd1080
+}
+
+public enum DetailLevel: String, Sendable, Codable, CaseIterable {
+    case off
+    case natural
+    case crisp
 }
 
 public struct OutputSettings: Sendable, Equatable, Codable {
@@ -23,13 +30,7 @@ public struct OutputSettings: Sendable, Equatable, Codable {
 }
 
 extension ClipSettings {
-    public var manualAdjustment: ManualAdjustment {
-        ManualAdjustment(
-            autoColour: autoColour, amount: Float(amount / 100), brightness: Float(brightness / 100),
-            contrast: Float(contrast / 100), warmth: Float(warmth / 100), colour: Float(colour / 100))
-    }
-
-    public func applied(to info: ClipInfo) -> ClipInfo {
+    func applied(to info: ClipInfo) -> ClipInfo {
         var result = info
         switch fieldOrder {
         case .automatic: break

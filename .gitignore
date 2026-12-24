@@ -9,3 +9,10 @@ docs/agents/
 Tools/quality/media/
 Tools/quality/out/
 Tools/quality/samples/
+
+/engine/target/
+/web/node_modules/
+/web/.nuxt/
+/web/.output/
+/web/dist
+/web/public/engine/

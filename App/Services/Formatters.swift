@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineMPEG
+import TemperlineMedia
 
 enum Formatters {
     static func duration(_ seconds: Double) -> String {

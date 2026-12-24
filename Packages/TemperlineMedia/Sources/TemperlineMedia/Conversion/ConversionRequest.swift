@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
-import TemperlineMPEG
+import TemperlineRust
 
 public struct ConversionRequest: Sendable {
     public var sources: [URL]
@@ -50,37 +48,4 @@ public enum ConversionError: Error, Equatable {
     case writerFailed(String)
     case verificationFailed(String)
     case insufficientSpace(needed: Int64)
-}
-
-public final class PauseGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var paused = false
-    private var waiting: [CheckedContinuation<Void, Never>] = []
-
-    public init() {}
-
-    public var isPaused: Bool { lock.withLock { paused } }
-
-    public func pause() {
-        lock.withLock { paused = true }
-    }
-
-    public func resume() {
-        let released = lock.withLock {
-            paused = false
-            defer { waiting = [] }
-            return waiting
-        }
-        released.forEach { $0.resume() }
-    }
-
-    func checkpoint() async {
-        await withCheckedContinuation { continuation in
-            let proceed = lock.withLock {
-                if paused { waiting.append(continuation) }
-                return !paused
-            }
-            if proceed { continuation.resume() }
-        }
-    }
 }

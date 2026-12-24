@@ -1,6 +1,22 @@
 # Third-party software and material
 
-Temperline has no third-party runtime dependencies. No third-party code, libraries, models or weights are bundled in the app or committed to this repository.
+No third-party source code, libraries, models or weights are committed to this repository, apart from licence texts.
+
+## Engine, app and web dependencies
+
+The Rust engine (`engine/`) and the web app (`web/`) download these packages at build time. None is committed. The released Mac app statically links the engine with `bitflags`, `block2`, `dispatch2` and the `objc2` family, and ships their licence texts in `App/Resources/ThirdPartyLicenses.txt`.
+
+| Package | Used for | Licence |
+|---|---|---|
+| `objc2`, `objc2-foundation` | Apple runtime bindings | MIT |
+| `objc2-metal`, `objc2-core-foundation`, `objc2-core-media`, `objc2-core-video`, `objc2-video-toolbox`, `dispatch2` | Metal filters and VideoToolbox encoding | Zlib OR Apache-2.0 OR MIT |
+| `wgpu`, `naga` (tests only) | WGSL filters on WebGPU, WebGL 2 and Metal | MIT OR Apache-2.0 |
+| `wasm-bindgen`, `wasm-bindgen-futures`, `js-sys`, `web-sys` | Browser bindings | MIT OR Apache-2.0 |
+| `cbindgen` (build tool, run by `scripts/build-rust.sh`, not linked or shipped) | C header generation | MPL-2.0 |
+| `nuxt`, `vue`, `vue-router` | Web interface | MIT |
+| `typescript`, `vue-tsc` (build tools) | Type checking | Apache-2.0, MIT |
+
+Their transitive dependencies are pinned in `engine/Cargo.lock` and `web/bun.lock`.
 
 ## Developer-only test material
 

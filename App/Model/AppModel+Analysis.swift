@@ -3,7 +3,6 @@
 import AppKit
 import Foundation
 import TemperlineMedia
-import TemperlineMPEG
 
 extension AppModel {
     func beginAnalysis(of id: UUID) {
@@ -23,11 +22,9 @@ extension AppModel {
             }
             var extra = 0.0
             if analysis != nil, !parts.isEmpty {
-                extra = await Task.detached(priority: .utility) { () -> Double in
-                    parts.reduce(0.0) { total, part in
-                        total + ((try? MediaFile(url: part))?.info.duration.seconds ?? 0)
-                    }
-                }.value
+                for part in parts {
+                    extra += (try? await ClipInfo.probe(part))?.duration.seconds ?? 0
+                }
             }
             guard !Task.isCancelled else { return }
             self.finishAnalysis(id: id, analysis: analysis, failure: failure, partDuration: extra)
@@ -37,16 +34,9 @@ extension AppModel {
 
     private func cachedOrFreshAnalysis(of url: URL, id: UUID) async throws -> ClipAnalysis {
         if let cached = await clipCache.analysis(for: url) { return cached }
-        await analysisGate.acquire(for: id)
-        do {
-            let analysis = try await AnalysisHelper.analyse(url)
-            await analysisGate.release()
-            await remember(analysis, of: url)
-            return analysis
-        } catch {
-            await analysisGate.release()
-            throw error
-        }
+        let analysis = try await analysisGate.run(for: id) { try await AnalysisHelper.analyse(url) }
+        await remember(analysis, of: url)
+        return analysis
     }
 
     private func remember(_ analysis: ClipAnalysis, of url: URL) async {
@@ -59,8 +49,9 @@ extension AppModel {
 
     private func generateThumbnail(for id: UUID, url: URL) {
         let cache = clipCache
+        let gate = thumbnailGate
         Task { [weak self] in
-            guard let data = await cache.thumbnail(for: url) else { return }
+            guard let data = try? await gate.run(for: id, { await cache.thumbnail(for: url) }) else { return }
             guard !Task.isCancelled, let self else { return }
             guard let index = self.index(of: id), let image = NSImage(data: data) else { return }
             self.entries[index].thumbnail = image

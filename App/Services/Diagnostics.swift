@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import Foundation
-import TemperlineMPEG
+import TemperlineMedia
 
 enum Diagnostics {
     static func text(entries: [QueueEntry], issues: [String]) -> String {

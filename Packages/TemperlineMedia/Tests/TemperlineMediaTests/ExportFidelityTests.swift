@@ -2,9 +2,7 @@
 
 import AVFoundation
 import Foundation
-import TemperlineAnalysis
-import TemperlineEngine
-import TemperlineMPEG
+import TemperlineRust
 import Testing
 
 @testable import TemperlineMedia
@@ -31,14 +29,34 @@ private func luma(_ buffer: CVPixelBuffer) -> [Int] {
     }
 }
 
-private func shownFrames(_ source: URL, configuration: EngineConfiguration) throws -> [RenderedFrame] {
-    let file = try MediaFile(url: source)
-    let engine = try VideoEngine(context: MetalContext(), configuration: configuration)
-    var reader = file.video(from: .zero)
-    var frames: [RenderedFrame] = []
-    let period = Rational(file.info.frameRate.denominator, file.info.frameRate.numerator)
-    while let frame = try reader.next() { frames += try engine.process(frame, framePeriod: period) }
-    return frames + (try engine.finish())
+private func shownFrames(_ source: URL, remaster: Bool) throws -> [CVPixelBuffer] {
+    let engine = try RustEngine(
+        RustConfiguration(
+            sourceWidth: 720, sourceHeight: 576, outputWidth: 1280, outputHeight: 720, scan: .topFirst,
+            detail: .natural, tenBit: true, draft: false, remaster: remaster))
+    try engine.setNoise(0.008)
+    let reader = try RustVideoReader(data: Data(contentsOf: source), position: 0, origin: nil)
+    var frames: [CVPixelBuffer] = []
+    func collect() throws {
+        for index in 0..<engine.frameCount {
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(
+                nil, 1280, 720, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, nil, &buffer)
+            let target = try #require(buffer)
+            _ = try engine.copyFrame(index, into: target)
+            frames.append(target)
+        }
+    }
+    while let picture = try reader.next() {
+        try engine.process(
+            luma: picture.luma, cb: picture.cb, cr: picture.cr, width: picture.width, height: picture.height,
+            time: RustTime(numerator: picture.timeNumerator, denominator: picture.timeDenominator),
+            framePeriod: RustTime(numerator: 1, denominator: 25), limit: nil)
+        try collect()
+    }
+    try engine.finish(limit: nil)
+    try collect()
+    return frames
 }
 
 private func writtenFrames(_ url: URL) async throws -> [CVPixelBuffer] {
@@ -65,21 +83,15 @@ struct ExportFidelityTests {
         let source = try grainyClip(in: directory)
         var clip = ClipSettings.default
         clip.autoColour = false
-        let result = try await ConversionJob(context: try MetalContext()).run(ConversionRequest(
+        let result = try await ConversionJob().run(ConversionRequest(
             sources: [source], outputDirectory: directory.appending(path: "out"), clip: clip))
-        let info = try MediaFile(url: source).info
-        let shown = try shownFrames(
-            source,
-            configuration: EngineConfiguration(
-                source: info.raster, output: OutputSizing.size(raster: info.raster, shape: info.shape, setting: .hd720),
-                scan: info.scan, tenBit: true, detail: .natural, remaster: clip.remaster))
+        let shown = try shownFrames(source, remaster: clip.remaster)
         let written = try await writtenFrames(result.output)
         try #require(shown.count == written.count)
         var error = 0.0
         var samples = 0
         for (preview, file) in zip(shown, written) {
-            try preview.wait()
-            let expected = luma(preview.pixelBuffer)
+            let expected = luma(preview)
             let actual = luma(file)
             try #require(expected.count == actual.count)
             for (a, b) in zip(expected, actual) { error += Double((a - b) * (a - b)); samples += 1 }
