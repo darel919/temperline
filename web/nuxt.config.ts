@@ -38,6 +38,7 @@ export default defineNuxtConfig({
     },
   },
   nitro: {
+    preset: 'static',
     prerender: { routes: ['/', '/help'] },
   },
   typescript: { strict: true },
