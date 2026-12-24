@@ -6,12 +6,12 @@ Temperline is a macOS app that turns interlaced standard definition MPEG-2 video
 
 ## Status
 
-This is an early build. It has been run with generated clips and public test clips, never with footage from a real camera.
+This is an early build. It has mostly been run with generated clips and public test clips, and only briefly with footage from a real camera.
 
 - Conversion to HEVC and H.264 works, with byte-identical audio.
 - Card formatting is switched off until it has been tested with a real camera. Format cards in the camera.
 - On an M4 MacBook Air a noisy PAL test clip converts to 720p HEVC at about 12 times real time without Remaster and 5.8 times with it.
-- The Mac window has not been opened since the move to the Rust engine, so preview, playback and sound are untested there.
+- On the Rust engine the Mac app has analysed a camera card, previewed its clips and exported one with byte-identical audio. Sound has not been checked by ear.
 - Picture and colour have not been judged by eye on real footage.
 
 ![Main window with the before and after preview](docs/screenshots/main-window/dark.png)

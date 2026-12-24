@@ -102,7 +102,8 @@ Every push to `main` that passes CI publishes a signed release that installed ap
 
 ## Not yet verified
 
-- The Mac window with the Rust engine: preview, playback, sound and scrubbing.
+- With the Rust engine on the Mac: sound by ear, stabilisation and trimming in the window, and a batch of more than one clip. Analysis of 109 camera clips, preview, playback and one export with copied AC-3 have been checked.
+- A report that the window resizes abruptly while being dragged. Synthetic drags across two displays did not reproduce it.
 - Picture, detail and Auto Colour have not been judged by eye on the owner's footage, and QTGMC has not been compared.
 - A real split recording, and sustained speed over 30 minutes.
 - AC-3 playback in QuickTime, DaVinci Resolve and Premiere Pro, and preview sound by ear.

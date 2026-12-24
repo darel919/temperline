@@ -110,10 +110,14 @@ These were in the Swift engine and are fixed in Rust, each with a test.
 - Tint was judged against the wrong neutral value, and the shadow zone was measured on raw rather than displayed brightness.
 - Thumbnails of 16:9 clips were squeezed to the stored raster shape.
 
+## Camera footage on the Mac
+
+The app analysed 109 clips from a camera card without a crash, at about 520 MB resident. One 18-second 16:9 PAL clip exported as 912 frames at 50p, HEVC Main 10 at 1280x720, with BT.601 tagged and the AC-3 packets byte-identical.
+
 ## Not tested
 
-- The Mac window with the Rust engine: preview, playback, sound and scrubbing.
-- Real camera footage, and picture quality judged by eye.
+- On the Mac: sound by ear, stabilisation and trimming in the window, and a batch of more than one clip.
+- Picture quality of real camera footage judged by eye.
 - A real card pulled during a read.
 - Safari, Firefox, Android, a real phone or tablet, and a device without a GPU.
 - A Vercel deployment, including `crossOriginIsolated` on a preview URL.
