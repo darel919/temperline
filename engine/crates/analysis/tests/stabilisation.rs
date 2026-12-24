@@ -201,3 +201,16 @@ fn zero_strength_changes_nothing() {
     let plan = StabilisationPlan::new(&path_of(&[(0, 0), (4, 4)]), 0.0, 1.25);
     assert!(plan.correction(0.0).is_none());
 }
+
+#[test]
+fn default_strength_is_fifteen_percent_of_full() {
+    let path = path_of(&[(0, 0), (4, 4), (0, 0), (4, 4)]);
+    let crop = |strength| {
+        let plan = StabilisationPlan::new(&path, strength, 1.25);
+        plan.correction(0.0)
+            .map_or(1.0, |correction| correction.zoom)
+            - 1.01
+    };
+    let share = crop(StabilisationPlan::DEFAULT_STRENGTH) / crop(100.0);
+    assert!((share - 0.15).abs() < 0.001, "{share}");
+}

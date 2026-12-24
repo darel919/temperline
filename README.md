@@ -45,7 +45,7 @@ Select a clip, move to the first frame you want and press I, then move to the la
 
 ## Stabilisation
 
-For shaky footage, select a clip and turn on Stabilise in the inspector. Temperline measures the camera's movement, smooths it and crops the edges to hide the correction. A higher strength is steadier and crops more; at low strength it trims only the edges and leaves the larger movements in. Night footage keeps the motion blur the camera recorded. It is off by default and never changes the original.
+For shaky footage, select a clip and turn on Stabilise in the inspector. Temperline measures the camera's movement, smooths it and crops the edges to hide the correction. A higher strength is steadier and crops more; at low strength it trims only the edges and leaves the larger movements in. Night footage keeps the motion blur the camera recorded. It is off by default, starts at 15% strength in the Mac app and the web version, and never changes the original.
 
 ## Remaster
 

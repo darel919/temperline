@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use temperline_analysis::stabilisation::StabilisationPlan;
 use temperline_analysis::{SizeSetting, TrimRange};
 use temperline_core::{ClipSettings, FieldOrderSetting, OutputSettings, ShapeSetting};
 use temperline_gpu::DetailLevel;
 use temperline_model::VideoCodec;
 use wasm_bindgen::prelude::*;
 
-const STABILISATION_STRENGTH: f64 = 1.0;
 const PERCENT: f64 = 100.0;
 
 #[wasm_bindgen]
@@ -23,7 +23,7 @@ impl ClipOptions {
             settings: ClipSettings {
                 auto_colour,
                 remaster,
-                stabilisation: stabilise.then_some(STABILISATION_STRENGTH),
+                stabilisation: stabilise.then_some(StabilisationPlan::DEFAULT_STRENGTH),
                 ..ClipSettings::default()
             },
         }

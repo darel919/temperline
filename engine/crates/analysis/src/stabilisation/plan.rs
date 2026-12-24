@@ -16,6 +16,8 @@ pub struct StabilisationPlan {
 }
 
 impl StabilisationPlan {
+    pub const DEFAULT_STRENGTH: f64 = 15.0;
+
     pub fn off() -> Self {
         Self {
             times: Vec::new(),
